@@ -33,7 +33,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$CollectorVersion = '1.0.0'
+$CollectorVersion = '1.0.1'
 
 # --- safety guard: must be first ---------------------------------------------------
 $cs = Get-CimInstance Win32_ComputerSystem
@@ -109,6 +109,47 @@ if (-not $SkipOsArtifacts) {
     if ($LASTEXITCODE -ne 0) { $warnings.Add('SRUM copy failed (needs Administrator + VSS)') }
 }
 
+# --- manifest (same format as wmforensics.core.hashing.Manifest) -------------------
+# .NET SHA-256 on a read-only stream: no dependency on the Get-FileHash cmdlet, which
+# fails in some environments (e.g. PowerShell 7 module paths leaking into 5.1).
+function Get-Sha256Hex([string] $Path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        $bytes = $sha.ComputeHash($fs)
+        return -join ($bytes | ForEach-Object { $_.ToString('x2') })
+    } finally {
+        $fs.Dispose()
+        $sha.Dispose()
+    }
+}
+
+$files = New-Object System.Collections.Generic.List[object]
+$skipped = New-Object System.Collections.Generic.List[string]
+$prefix = (Resolve-Path -LiteralPath $out).ProviderPath.TrimEnd('\') + '\'
+foreach ($f in (Get-ChildItem -LiteralPath $out -Recurse -File -Force | Sort-Object FullName)) {
+    $rel = $f.FullName.Substring($prefix.Length) -replace '\\', '/'
+    try {
+        $files.Add([ordered]@{
+            path      = $rel
+            size      = [long]$f.Length
+            mtime_utc = $f.LastWriteTimeUtc.ToString('o')
+            sha256    = (Get-Sha256Hex $f.FullName)
+        })
+    } catch {
+        $skipped.Add($rel)
+        $warnings.Add("hash failed for ${rel}: $($_.Exception.Message)")
+    }
+}
+$manifest = [ordered]@{
+    root           = $out
+    created_at_utc = (Get-Date).ToUniversalTime().ToString('o')
+    algorithm      = 'sha256'
+    version        = 1
+    files          = $files.ToArray()
+    skipped        = $skipped.ToArray()
+}
+
 # --- versions + metadata -------------------------------------------------------------
 $versions = [ordered]@{}
 foreach ($b in $catalog.browsers) {
@@ -116,8 +157,12 @@ foreach ($b in $catalog.browsers) {
         $versions[$b.id] = (Get-Item -LiteralPath $b.exe).VersionInfo.ProductVersion
     }
 }
-$wa = Get-AppxPackage -Name '*WhatsAppDesktop*' -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($wa) { $versions['whatsapp_desktop'] = "$($wa.Version)" }
+try {
+    $wa = Get-AppxPackage -Name '*WhatsAppDesktop*' -ErrorAction Stop | Select-Object -First 1
+    if ($wa) { $versions['whatsapp_desktop'] = "$($wa.Version)" }
+} catch {
+    $warnings.Add("could not query WhatsApp Desktop version: $($_.Exception.Message)")
+}
 $os = Get-CimInstance Win32_OperatingSystem
 
 $meta = [ordered]@{
@@ -134,38 +179,13 @@ $meta = [ordered]@{
     user              = $env:USERNAME
     os                = $os.Caption
     os_build          = "$($os.BuildNumber)"
-    time_zone         = (Get-TimeZone).Id
+    time_zone         = [System.TimeZoneInfo]::Local.Id
     browser_versions  = $versions
     copied            = $copied
     os_artifacts      = (-not $SkipOsArtifacts)
-    warnings          = @($warnings)
-}
-
-# --- manifest (same format as wmforensics.core.hashing.Manifest) -------------------
-$files = New-Object System.Collections.Generic.List[object]
-$skipped = New-Object System.Collections.Generic.List[string]
-$prefix = (Resolve-Path -LiteralPath $out).ProviderPath.TrimEnd('\') + '\'
-Get-ChildItem -LiteralPath $out -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
-    $rel = $_.FullName.Substring($prefix.Length) -replace '\\', '/'
-    try {
-        $h = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-        $files.Add([ordered]@{
-            path      = $rel
-            size      = [long]$_.Length
-            mtime_utc = $_.LastWriteTimeUtc.ToString('o')
-            sha256    = $h
-        })
-    } catch {
-        $skipped.Add($rel)
-    }
-}
-$manifest = [ordered]@{
-    root           = $out
-    created_at_utc = (Get-Date).ToUniversalTime().ToString('o')
-    algorithm      = 'sha256'
-    version        = 1
-    files          = $files.ToArray()
-    skipped        = $skipped.ToArray()
+    files_hashed      = $files.Count
+    files_skipped     = $skipped.Count
+    warnings          = $warnings.ToArray()
 }
 
 $utf8 = New-Object Text.UTF8Encoding $false

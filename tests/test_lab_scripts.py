@@ -90,6 +90,9 @@ def test_guest_collector_end_to_end_with_synthetic_profile(tmp_path):
 
     meta = json.loads((col / "collection.json").read_text(encoding="utf-8"))
     assert meta["run_id"] == "TEST-01" and meta["copied"]["chrome"] < 8 and meta["os_artifacts"] is False
+    assert meta["files_skipped"] == 0 and meta["files_hashed"] >= 5, meta["warnings"]
+    manifest = json.loads((col / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["skipped"] == [] and len(manifest["files"]) == meta["files_hashed"]
     assert not (col / "browsers" / "chrome" / "Safe Browsing").exists()
 
     profiles = {(p.browser, p.profile): p for p in discover_profiles(col)}
