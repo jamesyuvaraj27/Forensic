@@ -43,3 +43,14 @@ def t0():
 @pytest.fixture
 def minutes():
     return lambda n: T0 + timedelta(minutes=n)
+
+
+def pytest_runtest_logreport(report):
+    """On GitHub Actions, surface failures as public annotations (job logs need sign-in)."""
+    import os
+
+    if report.failed and os.environ.get("GITHUB_ACTIONS") == "true":
+        text = str(report.longrepr)[-3000:]
+        msg = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        title = report.nodeid.replace(":", "_").replace(",", "_")
+        print(f"\n::error title={title}::{msg}", flush=True)
