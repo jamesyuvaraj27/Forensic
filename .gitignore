@@ -1,0 +1,61 @@
+# --- Evidence & sensitive data (NEVER commit; repo is public) ---
+evidence/
+dumps/
+cases/
+results/raw/
+*.raw
+*.mem
+*.dmp
+*.vmem
+*.E01
+*.Ex01
+*.aff4
+*.vhd
+*.vhdx
+*.vmdk
+*.img
+*.dd
+*.pf
+*.evtx
+*.automaticDestinations-ms
+*.customDestinations-ms
+*.ldb
+*.leveldb/
+**/User Data/
+**/Profiles/
+**/EBWebView/
+
+# --- Papers / documents with copyright or personal data ---
+*.pdf
+!docs/figures/*.pdf
+
+# --- Secrets ---
+.env
+*.key
+*.pem
+secrets/
+lab/ACCOUNTS.md
+
+# --- Local Claude settings ---
+.claude/settings.local.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# --- OS / IDE ---
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
