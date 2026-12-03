@@ -11,8 +11,10 @@
         manifest.json    SHA-256 of every collected file (format read by wmforensics)
     Prints the output folder path as the last line.
 
-    Safety: on a non-VM machine it refuses to run unless -UserProfileRoot points at a
-    synthetic test folder, so it can never copy the host user's real browser data.
+    Safety: it runs against the real user profile ONLY inside the prepared lab VM
+    (a Hyper-V VM that carries the marker file written by Prepare-Guest.ps1).
+    Anywhere else it refuses unless -UserProfileRoot points at a synthetic test
+    folder, so it can never copy a real user's browser data by accident.
     All browsers must be closed; the script aborts if any browser process is running.
 #>
 [CmdletBinding()]
@@ -25,6 +27,7 @@ param(
     [string] $OutRoot = 'C:\wmf_out',
     [string] $CatalogPath = (Join-Path $PSScriptRoot 'browser_paths.json'),
     [string] $UserProfileRoot = '',
+    [string] $LabMarker = 'C:\wmf_tools\WMF_LAB_VM.marker',
     [switch] $SkipOsArtifacts,
     [switch] $SkipProcessCheck
 )
@@ -35,8 +38,9 @@ $CollectorVersion = '1.0.0'
 # --- safety guard: must be first ---------------------------------------------------
 $cs = Get-CimInstance Win32_ComputerSystem
 $isVm = ($cs.Model -eq 'Virtual Machine' -and $cs.Manufacturer -eq 'Microsoft Corporation')
-if (-not $isVm -and -not $UserProfileRoot) {
-    [Console]::Error.WriteLine('Refusing to run outside the lab VM without -UserProfileRoot (would copy real browser data).')
+$isLab = $isVm -and (Test-Path -LiteralPath $LabMarker)
+if (-not $isLab -and -not $UserProfileRoot) {
+    [Console]::Error.WriteLine('Refusing to run outside the prepared lab VM without -UserProfileRoot (would copy real browser data).')
     exit 3
 }
 if (-not $UserProfileRoot) { $UserProfileRoot = $env:USERPROFILE }
@@ -125,6 +129,7 @@ $meta = [ordered]@{
     collected_at_utc  = $collectedAt
     collector_version = $CollectorVersion
     is_vm             = $isVm
+    is_lab_vm         = $isLab
     hostname          = $env:COMPUTERNAME
     user              = $env:USERNAME
     os                = $os.Caption

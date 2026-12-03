@@ -114,7 +114,8 @@ def test_guest_collector_refuses_on_host_without_synthetic_profile(tmp_path):
     r = _ps(
         "-File", str(LAB / "guest" / "Collect-Artifacts.ps1"),
         "-RunId", "TEST-02", "-Phase", "T0", "-OutRoot", str(tmp_path / "out"),
-        "-CatalogPath", str(empty_catalog), "-SkipOsArtifacts", "-SkipProcessCheck",
+        "-CatalogPath", str(empty_catalog), "-LabMarker", str(tmp_path / "absent.marker"),
+        "-SkipOsArtifacts", "-SkipProcessCheck",
     )
     assert r.returncode == 3, r.stdout + r.stderr
     assert "Refusing" in r.stderr

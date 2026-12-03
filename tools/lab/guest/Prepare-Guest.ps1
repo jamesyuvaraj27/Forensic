@@ -12,7 +12,8 @@
       * makes sure Prefetch (SysMain) is enabled,
       * enables process-creation auditing (Event ID 4688 + command line) and enlarges the Security log,
       * disables sleep/hibernation (stable runs, no hiberfil.sys),
-      * records OS and browser versions to C:\wmf_tools\guest_baseline.json.
+      * records OS and browser versions to C:\wmf_tools\guest_baseline.json,
+      * writes C:\wmf_tools\WMF_LAB_VM.marker, which Collect-Artifacts.ps1 requires.
     Every change is a lab-configuration choice and must be reported in the paper's experimental setup.
 #>
 [CmdletBinding()]
@@ -98,6 +99,7 @@ $baseline = [ordered]@{
 New-Item -ItemType Directory -Force -Path 'C:\wmf_tools' | Out-Null
 $json = $baseline | ConvertTo-Json -Depth 4
 [IO.File]::WriteAllText('C:\wmf_tools\guest_baseline.json', $json, (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText('C:\wmf_tools\WMF_LAB_VM.marker', "wmforensics lab VM prepared $((Get-Date).ToUniversalTime().ToString('o'))", (New-Object Text.UTF8Encoding $false))
 $json
 
 Write-Host ''
