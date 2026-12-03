@@ -26,6 +26,41 @@ def _cmd_info(_: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_hash(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from wmforensics.core.hashing import hash_tree, sha256_file
+
+    target = Path(args.path)
+    if target.is_file():
+        print(f"{sha256_file(target)}  {target}")
+        return 0
+    if not target.is_dir():
+        print(f"error: not found: {target}", file=sys.stderr)
+        return 2
+    manifest = hash_tree(target)
+    print(f"hashed {manifest.file_count} files ({manifest.total_bytes} bytes) under {manifest.root}")
+    if manifest.skipped:
+        print(f"skipped {len(manifest.skipped)} entries (symlinks/unreadable)")
+    if args.output:
+        manifest.save(args.output)
+        print(f"manifest written: {args.output}")
+    return 0
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    from wmforensics.core.hashing import Manifest, verify_manifest
+
+    manifest = Manifest.load(args.manifest)
+    result = verify_manifest(manifest, args.root)
+    print(result.summary())
+    for label, items in (("MODIFIED", result.modified), ("MISSING", result.missing), ("ADDED", result.added)):
+        for item in items:
+            print(f"  {label}: {item}")
+    print("OK: integrity verified" if result.ok else "FAIL: integrity check failed")
+    return 0 if result.ok else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wmforensics",
@@ -37,6 +72,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_info = sub.add_parser("info", help="show version, scope and available modules")
     p_info.set_defaults(func=_cmd_info)
+
+    p_hash = sub.add_parser("hash", help="SHA-256 a file, or build a manifest for a directory")
+    p_hash.add_argument("path", help="file or directory (opened read-only)")
+    p_hash.add_argument("-o", "--output", help="write directory manifest JSON here")
+    p_hash.set_defaults(func=_cmd_hash)
+
+    p_verify = sub.add_parser("verify", help="re-hash a directory and compare it with a manifest")
+    p_verify.add_argument("manifest", help="manifest JSON produced by 'hash -o'")
+    p_verify.add_argument("--root", help="directory to verify (default: root stored in manifest)")
+    p_verify.set_defaults(func=_cmd_verify)
     return parser
 
 
