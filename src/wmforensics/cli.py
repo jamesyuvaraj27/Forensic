@@ -61,6 +61,49 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def _cmd_discover(args: argparse.Namespace) -> int:
+    import json
+
+    from wmforensics.discover import discover_profiles
+
+    try:
+        profiles = discover_profiles(args.root)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps([p.to_dict() for p in profiles], indent=2))
+        return 0
+    print(f"{len(profiles)} profile(s) found")
+    for p in profiles:
+        flags = [n for n, v in (("IDB", p.has_indexeddb), ("LS", p.has_local_storage),
+                                ("HIST", p.has_history), ("CACHE", p.has_cache)) if v]
+        apps = ",".join(p.origins) or "-"
+        user = f"{p.user}/" if p.user else ""
+        print(f"  {user}{p.browser:<17} {p.profile:<24} apps={apps:<26} [{' '.join(flags)}]")
+    return 0
+
+
+def _cmd_ingest(args: argparse.Namespace) -> int:
+    from wmforensics.acquire import ingest_collection
+    from wmforensics.core import CaseDB, CustodyLog, IntegrityError
+
+    custody = CustodyLog(args.custody)
+    try:
+        with CaseDB(args.case_db, args.case_id) as db:
+            res = ingest_collection(args.folder, db, custody, args.actor)
+    except IntegrityError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"OK: {res.collection_id} verified ({res.file_count} files, {res.total_bytes} bytes)")
+    print(f"manifest sha256: {res.manifest_sha256}")
+    print(f"custody head:    {res.custody_head}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wmforensics",
@@ -82,6 +125,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("manifest", help="manifest JSON produced by 'hash -o'")
     p_verify.add_argument("--root", help="directory to verify (default: root stored in manifest)")
     p_verify.set_defaults(func=_cmd_verify)
+
+    p_disc = sub.add_parser("discover", help="list browser profiles in a collection or image folder")
+    p_disc.add_argument("root", help="collection folder (has browsers/) or image root (has Users/)")
+    p_disc.add_argument("--json", action="store_true", help="machine-readable output")
+    p_disc.set_defaults(func=_cmd_discover)
+
+    p_ing = sub.add_parser("ingest", help="verify a lab collection and register it in a case")
+    p_ing.add_argument("folder", help="collection folder pulled from the lab VM")
+    p_ing.add_argument("--case-db", required=True, help="case SQLite file (created if missing)")
+    p_ing.add_argument("--case-id", required=True, help="case identifier, e.g. WMF-2026")
+    p_ing.add_argument("--custody", required=True, help="chain-of-custody JSONL log")
+    p_ing.add_argument("--actor", required=True, help="examiner name for the custody log")
+    p_ing.set_defaults(func=_cmd_ingest)
     return parser
 
 

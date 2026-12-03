@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "notes": "Single source of truth for where browser/app data lives on Windows. Used by the Python discovery module and copied into the lab VM for the guest collection script. 'verified': false means the location is from public reports and must be confirmed in the Day 2 mapping runs.",
+  "browsers": [
+    {
+      "id": "chrome",
+      "engine": "chromium",
+      "base": "LOCALAPPDATA",
+      "path": "Google/Chrome/User Data",
+      "exe": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      "verified": true
+    },
+    {
+      "id": "edge",
+      "engine": "chromium",
+      "base": "LOCALAPPDATA",
+      "path": "Microsoft/Edge/User Data",
+      "exe": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+      "verified": true
+    },
+    {
+      "id": "brave",
+      "engine": "chromium",
+      "base": "LOCALAPPDATA",
+      "path": "BraveSoftware/Brave-Browser/User Data",
+      "exe": "C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe",
+      "verified": true
+    },
+    {
+      "id": "firefox",
+      "engine": "gecko",
+      "base": "APPDATA",
+      "path": "Mozilla/Firefox/Profiles",
+      "exe": "C:/Program Files/Mozilla Firefox/firefox.exe",
+      "verified": true
+    },
+    {
+      "id": "firefox_cache",
+      "engine": "gecko_cache",
+      "base": "LOCALAPPDATA",
+      "path": "Mozilla/Firefox/Profiles",
+      "exe": null,
+      "verified": true
+    },
+    {
+      "id": "whatsapp_desktop",
+      "engine": "webview2",
+      "base": "LOCALAPPDATA",
+      "path": "Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState",
+      "exe": null,
+      "verified": false
+    }
+  ],
+  "origins": {
+    "whatsapp_web": {
+      "chromium_idb": "https_web.whatsapp.com_0.indexeddb.leveldb",
+      "gecko_storage": "https+++web.whatsapp.com"
+    },
+    "telegram_web": {
+      "chromium_idb": "https_web.telegram.org_0.indexeddb.leveldb",
+      "gecko_storage": "https+++web.telegram.org"
+    }
+  },
+  "chromium_skip_dirs": [
+    "optimization_guide_model_store",
+    "OnDeviceHeadSuggestModel",
+    "Safe Browsing",
+    "screen_ai",
+    "SODA",
+    "SODALanguagePacks",
+    "WidevineCdm",
+    "component_crx_cache",
+    "extensions_crx_cache",
+    "GrShaderCache",
+    "GraphiteDawnCache",
+    "ShaderCache",
+    "Crashpad"
+  ]
+}

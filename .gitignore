@@ -35,17 +35,17 @@ PRECAUTIONS.md
 PROGRESS.md
 IMPLEMENTATION_PLAN.md
 WORKFLOW.md
-internal/
-notes/
-lab/
-ground_truth/
+/internal/
+/notes/
+/lab/
+/ground_truth/
 
 # --- Secrets ---
 .env
 *.key
 *.pem
 secrets/
-lab/ACCOUNTS.md
+/lab/ACCOUNTS.md
 
 # --- Local Claude settings ---
 .claude/settings.local.json

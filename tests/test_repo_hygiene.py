@@ -30,6 +30,10 @@ MUST_BE_TRACKABLE = [
     "pyproject.toml",
     "src/wmforensics/cli.py",
     "tests/test_cli.py",
+    "tools/lab/Invoke-Collection.ps1",
+    "tools/lab/guest/Collect-Artifacts.ps1",
+    "tools/lab/README.md",
+    "src/wmforensics/discover/browser_paths.json",
 ]
 
 

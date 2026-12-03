@@ -32,6 +32,21 @@ CREATE TABLE IF NOT EXISTS sources (
     description      TEXT,
     UNIQUE (path, sha256)
 );
+CREATE TABLE IF NOT EXISTS collections (
+    collection_id     TEXT PRIMARY KEY,
+    run_id            TEXT NOT NULL,
+    phase             TEXT NOT NULL,
+    browser           TEXT,
+    mode              TEXT,
+    countermeasure    TEXT,
+    collected_at_utc  TEXT,
+    ingested_at_utc   TEXT NOT NULL,
+    path              TEXT NOT NULL,
+    manifest_sha256   TEXT NOT NULL CHECK (length(manifest_sha256) = 64),
+    file_count        INTEGER NOT NULL,
+    total_bytes       INTEGER NOT NULL,
+    run_info          TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS evidence (
     {", ".join(
         f"{name} INTEGER" if name in _BOOL_COLUMNS
@@ -125,6 +140,49 @@ class CaseDB:
 
     def sources(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM sources ORDER BY source_id")]
+
+    # --- collections (one acquisition = one run phase) -------------------
+    def add_collection(
+        self,
+        *,
+        collection_id: str,
+        run_id: str,
+        phase: str,
+        path: str,
+        manifest_sha256: str,
+        file_count: int,
+        total_bytes: int,
+        run_info: dict,
+        browser: str | None = None,
+        mode: str | None = None,
+        countermeasure: str | None = None,
+        collected_at_utc: str | None = None,
+    ) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO collections (collection_id, run_id, phase, browser, mode, countermeasure, "
+                "collected_at_utc, ingested_at_utc, path, manifest_sha256, file_count, total_bytes, run_info) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    collection_id, run_id, phase, browser, mode, countermeasure, collected_at_utc,
+                    datetime.now(timezone.utc).isoformat(), path, manifest_sha256.lower(),
+                    file_count, total_bytes, json.dumps(run_info, ensure_ascii=False, sort_keys=True),
+                ),
+            )
+
+    def has_collection(self, collection_id: str) -> bool:
+        row = self.conn.execute(
+            "SELECT 1 FROM collections WHERE collection_id = ?", (collection_id,)
+        ).fetchone()
+        return row is not None
+
+    def collections(self) -> list[dict]:
+        rows = []
+        for r in self.conn.execute("SELECT * FROM collections ORDER BY run_id, phase"):
+            d = dict(r)
+            d["run_info"] = json.loads(d["run_info"])
+            rows.append(d)
+        return rows
 
     # --- evidence --------------------------------------------------------
     def add_records(self, records: Iterable[EvidenceRecord]) -> int:

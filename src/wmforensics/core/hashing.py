@@ -78,7 +78,7 @@ class Manifest:
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> "Manifest":
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))  # tolerate a BOM
         if data.get("algorithm") != ALGORITHM:
             raise ValueError(f"unsupported manifest algorithm: {data.get('algorithm')!r}")
         files = [FileHash(**f) for f in data.pop("files", [])]
