@@ -56,10 +56,18 @@ try {
     Write-Host "[1/3] Collecting inside VM ($RunId / $Phase) ..."
     $guestOut = Invoke-Command -Session $session -ScriptBlock {
         param($r, $p, $b, $m, $c, $skipOs)
+        # Windows client default policy is Restricted; allow scripts for this remote session only
+        # (Process scope: nothing is written to the VM's registry, so the guest state is not changed).
+        Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
         $a = @{ RunId = $r; Phase = $p; Browser = $b; Mode = $m; Countermeasure = $c }
         if ($skipOs) { $a.SkipOsArtifacts = $true }
         & 'C:\wmf_tools\Collect-Artifacts.ps1' @a
-        if ($LASTEXITCODE) { throw "guest collection failed (exit $LASTEXITCODE)" }
+        if ($LASTEXITCODE) {
+            $why = @{ 3 = 'not the prepared lab VM (run Prepare-Guest.ps1 first)'
+                      4 = 'a browser or WhatsApp is still running in the VM: close it (see WARNING above)'
+                      5 = 'this RunId/Phase was already collected inside the VM' }[[int]$LASTEXITCODE]
+            throw "guest collection failed (exit $LASTEXITCODE): $why"
+        }
     } -ArgumentList $RunId, $Phase, $Browser, $Mode, $Countermeasure, $SkipOsArtifacts.IsPresent |
         Select-Object -Last 1
 

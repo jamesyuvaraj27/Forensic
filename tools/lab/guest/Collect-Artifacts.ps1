@@ -39,28 +39,35 @@ $CollectorVersion = '1.0.1'
 $cs = Get-CimInstance Win32_ComputerSystem
 $isVm = ($cs.Model -eq 'Virtual Machine' -and $cs.Manufacturer -eq 'Microsoft Corporation')
 $isLab = $isVm -and (Test-Path -LiteralPath $LabMarker)
+# Write-Warning (not only stderr) so the reason also reaches the host through PowerShell Direct.
+function Stop-Collection([int] $Code, [string] $Message) {
+    Write-Warning $Message
+    [Console]::Error.WriteLine($Message)
+    exit $Code
+}
 if (-not $isLab -and -not $UserProfileRoot) {
-    [Console]::Error.WriteLine('Refusing to run outside the prepared lab VM without -UserProfileRoot (would copy real browser data).')
-    exit 3
+    Stop-Collection 3 'Refusing to run outside the prepared lab VM without -UserProfileRoot (would copy real browser data).'
 }
 if (-not $UserProfileRoot) { $UserProfileRoot = $env:USERPROFILE }
 
 $warnings = New-Object System.Collections.Generic.List[string]
 
 if (-not $SkipProcessCheck) {
-    $names = 'chrome', 'msedge', 'brave', 'firefox', 'WhatsApp', 'msedgewebview2'
-    $running = Get-Process -Name $names -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique
+    $names = 'chrome', 'msedge', 'brave', 'firefox', 'WhatsApp*'
+    $running = @(Get-Process -Name $names -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique)
+    # Windows 11 always runs msedgewebview2 for Widgets/Search/Copilot; only WhatsApp's own WebView2 matters.
+    $waWebView = Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*WhatsApp*' } | Select-Object -First 1
+    if ($waWebView) { $running += 'msedgewebview2 (WhatsApp)' }
     if ($running) {
-        [Console]::Error.WriteLine("Close these first (files would be locked/changing): $($running -join ', ')")
-        exit 4
+        Stop-Collection 4 "Close these first (files would be locked/changing): $($running -join ', ')"
     }
 }
 
 $catalog = Get-Content -LiteralPath $CatalogPath -Raw | ConvertFrom-Json
 $out = Join-Path $OutRoot ("{0}_{1}" -f $RunId, $Phase)
 if (Test-Path -LiteralPath $out) {
-    [Console]::Error.WriteLine("Output folder already exists: $out (each run phase is collected once)")
-    exit 5
+    Stop-Collection 5 "Output folder already exists: $out (each run phase is collected once)"
 }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $collectedAt = (Get-Date).ToUniversalTime().ToString('o')
