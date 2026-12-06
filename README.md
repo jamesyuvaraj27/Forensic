@@ -10,11 +10,14 @@ Base paper: G. Kim, U. Hur, S. Kang, J. Kim, "Analyzing the Web and UWP versions
 Version 0.1.0: core layer complete (hashing, chain of custody, evidence model, case database). Artifact parsers not yet implemented.
 
 ## Installation
-Requires Python 3.11+.
+Core layer: Python 3.11+. The artifact parsers need **Python 3.13** (their compiled
+dependencies have no Windows wheels for 3.14+ yet; see [docs/RESOURCES.md](docs/RESOURCES.md)).
 ```
-python -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\activate          # Windows
-pip install -e ".[dev]"
+python -m pip install -r requirements/analysis-py313.txt
+python -m pip install --no-deps -r requirements/analysis-nodeps.txt
+python -m pip install -e ".[dev]"
 ```
 
 ## Usage

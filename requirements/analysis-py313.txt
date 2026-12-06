@@ -1,0 +1,22 @@
+# Parser libraries, pinned after evaluation (docs/RESOURCES.md). Python 3.13 (decision D-001).
+# Install:  python -m pip install -r requirements/analysis-py313.txt
+#           python -m pip install --no-deps -r requirements/analysis-nodeps.txt
+#           python -m pip install -e ".[dev]"
+# R1 Chromium storage (primary) + its dependencies; GitHub-only packages pinned to a commit
+brotli==1.2.1
+zstd==1.5.7.2
+ccl_simplesnappy @ git+https://github.com/cclgroupltd/ccl_simplesnappy.git@3d085230baa8c46cf2090ebba29bf6e8eab31087
+# R2 dfindexeddb runtime deps (dfindexeddb itself is in analysis-nodeps.txt: its own pins have no 3.13 wheels)
+python-snappy==0.7.3
+cramjam==2.14.0
+# R3 EVTX
+python-evtx==0.8.1
+hexdump==3.3
+# R4 Prefetch
+libscca-python==20260527
+# R5 Jump Lists
+LnkParse3==1.6.0
+olefile==0.47
+PyYAML==6.0.4
+# R6 SRUM
+libesedb-python==20260704
