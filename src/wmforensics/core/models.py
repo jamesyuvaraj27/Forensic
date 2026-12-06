@@ -30,6 +30,7 @@ class ArtifactType(str, Enum):
     CACHE = "cache"
     HISTORY = "history"
     OS_EVENT = "os_event"
+    STORAGE = "storage"    # raw web-storage entry (Local Storage / IndexedDB) not yet interpreted by an app plugin
 
 
 class RecordState(str, Enum):

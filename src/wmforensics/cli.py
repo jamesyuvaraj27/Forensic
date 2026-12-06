@@ -104,6 +104,61 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_parse(args: argparse.Namespace) -> int:
+    """Run one parser on a working copy and write evidence records as JSONL."""
+    import collections
+    import json
+    from pathlib import Path
+
+    from wmforensics.parsers.base import ParseContext, SourceHasher
+
+    src = Path(args.path)
+    if not src.exists():
+        print(f"error: not found: {src}", file=sys.stderr)
+        return 2
+    ctx = ParseContext(case_id=args.case_id, run_id=args.run_id,
+                       evidence_root=Path(args.evidence_root) if args.evidence_root else None,
+                       browser=args.browser, profile=args.profile)
+    hasher = SourceHasher(ctx.evidence_root)
+    notes: list[str] = []
+    if args.kind == "localstorage":
+        from wmforensics.parsers.localstorage import local_storage_records, scan_local_storage
+        scan = scan_local_storage(src)
+        records = local_storage_records(scan, ctx, hasher)
+        notes += scan.damage
+    elif args.kind == "indexeddb":
+        from wmforensics.parsers.indexeddb import indexeddb_records, scan_indexeddb
+        scan = scan_indexeddb(src)
+        records = indexeddb_records(scan, ctx, hasher)
+        notes += scan.damage
+        for st in scan.stores:
+            live = "live" if st["database_live"] else "DELETED db"
+            print(f"  db {st['db_id']:>3} {st['database'] or '?':<22} {live:<10} "
+                  f"store {st['object_store'] or '?':<28} versions={st['versions']} undecoded={st['undecoded']}")
+    else:
+        from wmforensics.parsers.history import history_records, scan_history
+        records = history_records(scan_history(src), ctx, hasher)
+
+    states: collections.Counter = collections.Counter()
+    n = 0
+    out = open(args.out, "w", encoding="utf-8") if args.out else None
+    try:
+        for r in records:
+            n += 1
+            states[r.extra.get("leveldb_state") or r.record_state.value] += 1
+            if out:
+                out.write(json.dumps(r.to_dict(), ensure_ascii=False) + "\n")
+    finally:
+        if out:
+            out.close()
+    print(f"{n} record(s): " + ", ".join(f"{k}={v}" for k, v in sorted(states.items())))
+    for note in notes:
+        print(f"  DAMAGE: {note}")
+    if args.out:
+        print(f"written: {args.out}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wmforensics",
@@ -138,6 +193,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_ing.add_argument("--custody", required=True, help="chain-of-custody JSONL log")
     p_ing.add_argument("--actor", required=True, help="examiner name for the custody log")
     p_ing.set_defaults(func=_cmd_ingest)
+
+    p_parse = sub.add_parser("parse", help="run one parser on a WORKING COPY and export records as JSONL")
+    p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history"])
+    p_parse.add_argument("path", help="LevelDB folder (Local Storage/leveldb, *.indexeddb.leveldb) or History/places.sqlite")
+    p_parse.add_argument("--run-id", required=True)
+    p_parse.add_argument("--case-id", default="WMF-2026")
+    p_parse.add_argument("--browser")
+    p_parse.add_argument("--profile")
+    p_parse.add_argument("--evidence-root", help="store source paths relative to this folder")
+    p_parse.add_argument("-o", "--out", help="JSONL output file (keep it outside the repository)")
+    p_parse.set_defaults(func=_cmd_parse)
     return parser
 
 

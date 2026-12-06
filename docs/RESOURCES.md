@@ -47,5 +47,11 @@ CI already tests on 3.11, 3.12 and 3.13.
 |---|---|---|---|
 | 2026-12-06 | 3.13.17 | All 13 modules import; 105 tests pass. Smoke test on a working copy of DRY-00 data: Prefetch (pyscca), System.evtx (755 records), SRUDB.dat (16 tables), Chrome Local Storage (5 origins) all read. `pip check` reports only the expected dfindexeddb pin mismatch (R2) | No known vulnerabilities (ccl packages are not on PyPI: reviewed by hand, pinned to commits) |
 
+Cross-validation result (2026-12-06, working copy of the DRY-00 WhatsApp Web IndexedDB, Chrome 158):
+dfindexeddb finds **3,890** object-store data entries, exactly the raw count our scanner finds
+(1,945 unique records, each stored twice across `.ldb` files). It decodes **none** of their values
+("Unsupported header": it does not support Chrome 158's value envelope yet); ccl + our layer decode
+all 1,945. dfindexeddb therefore stays a record-count cross-check only.
+
 Note for the parser code: libyal bindings (`pyscca`, `pyesedb`) reject paths with forward
 slashes on Windows; always pass `os.path.normpath(...)` paths.
