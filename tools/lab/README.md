@@ -61,8 +61,21 @@ $cred = Get-Credential        # the VM's local admin account, once per PowerShel
 Expected last line: `OK: DRY-00:T0 verified (... files, ... bytes)`.
 Then restore the clean state:
 ```powershell
-Restore-VMSnapshot -VMName WMF-LAB -Name CLEAN -Confirm:$false ; Start-VM -Name WMF-LAB
+Restore-VMSnapshot -VMName WMF-LAB -Name CLEAN2 -Confirm:$false ; Start-VM -Name WMF-LAB
 ```
+
+## Before every run: contamination check (host, Administrator)
+On 2026-12-08 the original `CLEAN` checkpoint was found to contain a personal WhatsApp Web
+session. It was replaced by `CLEAN2`: all browser data and the WhatsApp Desktop WebView2 data
+were wiped, and each browser was opened once. Restoring a checkpoint does **not** remove
+anything that was already in it, so check the restored VM before linking a test account:
+```powershell
+Invoke-Command -VMName WMF-LAB -Credential $cred -ScriptBlock {
+  Get-ChildItem C:\Users -Recurse -Force -Directory -ErrorAction SilentlyContinue -Filter "*web.whatsapp*" | ForEach-Object FullName
+}
+```
+Expected: no output. After a collection, also check that no file in a browser's WhatsApp
+storage is older than the run.
 
 ---
 

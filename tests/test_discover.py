@@ -101,3 +101,10 @@ def test_cli_discover(tmp_path, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data[0]["browser"] == "chrome" and data[0]["origins"] == ["whatsapp_web"]
     assert main(["discover", str(tmp_path / "nothing")]) == 2
+
+
+def test_whatsapp_desktop_path_is_the_webview2_cache():
+    """Lab VM 2026-12-08: WhatsApp Desktop keeps its WhatsApp Web IndexedDB under
+    LocalCache/EBWebView/Default, not LocalState (which the first catalog assumed)."""
+    spec = browser_specs()["whatsapp_desktop"]
+    assert spec["path"].endswith("/LocalCache") and spec["engine"] == "webview2"

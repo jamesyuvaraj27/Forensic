@@ -46,9 +46,9 @@
       "id": "whatsapp_desktop",
       "engine": "webview2",
       "base": "LOCALAPPDATA",
-      "path": "Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState",
+      "path": "Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalCache",
       "exe": null,
-      "verified": false
+      "verified": true
     }
   ],
   "origins": {
