@@ -135,6 +135,12 @@ def _cmd_parse(args: argparse.Namespace) -> int:
             live = "live" if st["database_live"] else "DELETED db"
             print(f"  db {st['db_id']:>3} {st['database'] or '?':<22} {live:<10} "
                   f"store {st['object_store'] or '?':<28} versions={st['versions']} undecoded={st['undecoded']}")
+    elif args.kind == "whatsapp":
+        from wmforensics.apps.whatsapp_web import whatsapp_records
+        from wmforensics.parsers.indexeddb import scan_indexeddb
+        scan = scan_indexeddb(src)
+        records = _whatsapp_summary(whatsapp_records(scan, ctx, hasher))
+        notes += scan.damage
     else:
         from wmforensics.parsers.history import history_records, scan_history
         records = history_records(scan_history(src), ctx, hasher)
@@ -157,6 +163,25 @@ def _cmd_parse(args: argparse.Namespace) -> int:
     if args.out:
         print(f"written: {args.out}")
     return 0
+
+
+def _whatsapp_summary(records):
+    """Pass records through and print WhatsApp counts (no content) when exhausted."""
+    import collections
+
+    types: collections.Counter = collections.Counter()
+    key_flags: dict[str, set] = collections.defaultdict(set)      # lifecycle counted once per message key
+    encrypted = 0
+    for r in records:
+        if r.artifact_type.value == "message":
+            types[r.extra.get("msg_type") or "?"] += 1
+            key_flags[str(r.extra.get("msg_key"))].update(r.extra.get("lifecycle") or [])
+            encrypted += r.encrypted
+        yield r
+    flags = collections.Counter(f for fs in key_flags.values() for f in fs)
+    print(f"  WhatsApp messages: {len(key_flags)} keys, {sum(types.values())} versions, {encrypted} encrypted (metadata only)")
+    print("  types:     " + ", ".join(f"{k}={v}" for k, v in sorted(types.items())))
+    print("  lifecycle: " + (", ".join(f"{k}={v}" for k, v in sorted(flags.items())) or "-"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -195,7 +220,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ing.set_defaults(func=_cmd_ingest)
 
     p_parse = sub.add_parser("parse", help="run one parser on a WORKING COPY and export records as JSONL")
-    p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history"])
+    p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history", "whatsapp"],
+                         help="whatsapp = WhatsApp Web messages/chats from the web.whatsapp.com IndexedDB")
     p_parse.add_argument("path", help="LevelDB folder (Local Storage/leveldb, *.indexeddb.leveldb) or History/places.sqlite")
     p_parse.add_argument("--run-id", required=True)
     p_parse.add_argument("--case-id", default="WMF-2026")

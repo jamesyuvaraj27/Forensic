@@ -145,17 +145,31 @@ def v8_string(s: str) -> bytes:
     return b'"' + varint(len(raw)) + raw
 
 
+UNDEFINED = object()
+"""Marker for a JS ``undefined`` value in :func:`v8_object`."""
+
+
+def _v8_value(v: object) -> bytes:
+    if v is UNDEFINED:
+        return b"_"
+    if v is None:
+        return b"0"
+    if isinstance(v, bool):
+        return b"T" if v else b"F"
+    if isinstance(v, int):
+        return b"I" + varint((v << 1) ^ (v >> 31))
+    if isinstance(v, float):
+        return b"N" + struct.pack("<d", v)
+    if isinstance(v, dict):
+        return v8_object(v)
+    return v8_string(str(v))
+
+
 def v8_object(fields: dict[str, object]) -> bytes:
-    """A flat JS object with string / int32 / bool values."""
+    """A JS object with string / int32 / double / bool / null / undefined / nested-object values."""
     out = b"o"
     for k, v in fields.items():
-        out += v8_string(k)
-        if isinstance(v, bool):
-            out += b"T" if v else b"F"
-        elif isinstance(v, int):
-            out += b"I" + varint((v << 1) ^ (v >> 31))
-        else:
-            out += v8_string(str(v))
+        out += v8_string(k) + _v8_value(v)
     return out + b"{" + varint(len(fields))
 
 
