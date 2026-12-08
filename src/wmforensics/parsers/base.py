@@ -139,10 +139,16 @@ def to_jsonable(value: Any, _depth: int = 0) -> Any:
     if isinstance(value, (list, tuple, set, frozenset)):
         return [to_jsonable(v, _depth + 1) for v in value]
     name = type(value).__name__
-    if name == "_Undefined":
+    if name in ("_Undefined", "Undefined"):            # ccl (Chromium) / dfindexeddb (Firefox)
         return {"$undefined": True}
-    if name == "IdbKey":
+    if name == "Null":                                 # dfindexeddb (Firefox) JS null
+        return None
+    if name in ("IdbKey", "IDBKey"):
         return to_jsonable(value.value, _depth + 1)
+    if name == "JSArray":                              # dfindexeddb (Firefox) array
+        return to_jsonable(list(value.values), _depth + 1)
+    if name == "JSSet":                                # unordered: sort for a stable record hash
+        return to_jsonable(sorted(value.values, key=repr), _depth + 1)
     return {"$type": name, "repr": repr(value)[:200]}
 
 

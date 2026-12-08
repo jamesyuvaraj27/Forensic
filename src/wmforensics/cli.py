@@ -127,8 +127,8 @@ def _cmd_parse(args: argparse.Namespace) -> int:
         records = local_storage_records(scan, ctx, hasher)
         notes += scan.damage
     elif args.kind == "indexeddb":
-        from wmforensics.parsers.indexeddb import indexeddb_records, scan_indexeddb
-        scan = scan_indexeddb(src)
+        from wmforensics.parsers.indexeddb import indexeddb_records
+        scan = _scan_idb(src)
         records = indexeddb_records(scan, ctx, hasher)
         notes += scan.damage
         for st in scan.stores:
@@ -137,8 +137,7 @@ def _cmd_parse(args: argparse.Namespace) -> int:
                   f"store {st['object_store'] or '?':<28} versions={st['versions']} undecoded={st['undecoded']}")
     elif args.kind == "whatsapp":
         from wmforensics.apps.whatsapp_web import whatsapp_records
-        from wmforensics.parsers.indexeddb import scan_indexeddb
-        scan = scan_indexeddb(src)
+        scan = _scan_idb(src)
         records = _whatsapp_summary(whatsapp_records(scan, ctx, hasher))
         notes += scan.damage
     else:
@@ -163,6 +162,21 @@ def _cmd_parse(args: argparse.Namespace) -> int:
     if args.out:
         print(f"written: {args.out}")
     return 0
+
+
+def _is_firefox_idb(path) -> bool:
+    """Firefox origin folder / idb folder / .sqlite file (Chromium IndexedDB is a *.leveldb folder)."""
+    if path.is_file():
+        return path.suffix == ".sqlite"
+    return (path / "idb").is_dir() or any(path.glob("*.sqlite"))
+
+
+def _scan_idb(path):
+    if _is_firefox_idb(path):
+        from wmforensics.parsers.firefox_idb import scan_firefox_idb
+        return scan_firefox_idb(path)
+    from wmforensics.parsers.indexeddb import scan_indexeddb
+    return scan_indexeddb(path)
 
 
 def _whatsapp_summary(records):
@@ -222,7 +236,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_parse = sub.add_parser("parse", help="run one parser on a WORKING COPY and export records as JSONL")
     p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history", "whatsapp"],
                          help="whatsapp = WhatsApp Web messages/chats from the web.whatsapp.com IndexedDB")
-    p_parse.add_argument("path", help="LevelDB folder (Local Storage/leveldb, *.indexeddb.leveldb) or History/places.sqlite")
+    p_parse.add_argument("path", help="LevelDB folder (Local Storage/leveldb, *.indexeddb.leveldb), Firefox origin/idb folder, "
+                         "or History/places.sqlite")
     p_parse.add_argument("--run-id", required=True)
     p_parse.add_argument("--case-id", default="WMF-2026")
     p_parse.add_argument("--browser")
