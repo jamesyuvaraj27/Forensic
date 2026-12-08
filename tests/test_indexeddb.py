@@ -150,3 +150,22 @@ def test_real_lab_indexeddb_matches_raw_scan():
     undecoded = [e for e in scan.entries if e.decode_error]
     print(f"\n{len(scan.entries)} versions in {len(scan.stores)} stores; {len(undecoded)} undecoded; "
           f"states: { {s.value: sum(e.state is s for e in scan.entries) for s in S} }")
+
+
+def test_crypto_key_material_is_withheld():
+    import hashlib
+
+    class CryptoKey:                       # same name and attributes as ccl's CryptoKey
+        algorithm_type = "AesKeyAlgorithm"
+        key_usage = 12
+        byte_length = 32
+        key_data = b"K" * 32
+
+        def __repr__(self):
+            return f"CryptoKey(key_data={self.key_data!r})"
+
+    out = to_jsonable({"key": CryptoKey(), "_expiration": 1.0})["key"]
+    assert out["key_material"] == "withheld" and out["key_data_len"] == 32
+    assert out["key_data_sha256"] == hashlib.sha256(b"K" * 32).hexdigest()
+    assert "KKKK" not in str(out) and "repr" not in out
+

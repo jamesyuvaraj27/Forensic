@@ -139,6 +139,8 @@ def to_jsonable(value: Any, _depth: int = 0) -> Any:
     if isinstance(value, (list, tuple, set, frozenset)):
         return [to_jsonable(v, _depth + 1) for v in value]
     name = type(value).__name__
+    if name == "CryptoKey":                            # never copy key material (PRECAUTIONS §4)
+        return crypto_key_summary(value)
     if name in ("_Undefined", "Undefined"):            # ccl (Chromium) / dfindexeddb (Firefox)
         return {"$undefined": True}
     if name == "Null":                                 # dfindexeddb (Firefox) JS null
@@ -150,6 +152,28 @@ def to_jsonable(value: Any, _depth: int = 0) -> Any:
     if name == "JSSet":                                # unordered: sort for a stable record hash
         return to_jsonable(sorted(value.values, key=repr), _depth + 1)
     return {"$type": name, "repr": repr(value)[:200]}
+
+
+def crypto_key_summary(key: Any) -> dict[str, Any]:
+    """Describe a WebCrypto ``CryptoKey`` without its key material.
+
+    Records that the key exists, its algorithm, usages and size, plus the SHA-256 of the raw
+    key bytes as a fingerprint (to compare runs). The bytes themselves are withheld so key
+    material never reaches exports or reports (PRECAUTIONS §4).
+    """
+    import hashlib
+
+    out: dict[str, Any] = {"$type": "CryptoKey", "key_material": "withheld"}
+    for attr in ("algorithm_type", "sub_type", "key_usage", "byte_length", "hash_type",
+                 "named_curve_type", "asymmetric_key_type"):
+        v = getattr(key, attr, None)
+        if v is not None:
+            out[attr] = v if isinstance(v, (bool, int, str)) else str(v)
+    data = getattr(key, "key_data", None)
+    if isinstance(data, (bytes, bytearray, memoryview)):
+        out["key_data_len"] = len(bytes(data))
+        out["key_data_sha256"] = hashlib.sha256(bytes(data)).hexdigest()
+    return out
 
 
 def json_text(value: Any) -> str:
