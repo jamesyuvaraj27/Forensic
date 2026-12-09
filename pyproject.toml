@@ -18,6 +18,7 @@ classifiers = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-cov>=5.0"]
+figures = ["matplotlib>=3.8"]
 
 [project.scripts]
 wmforensics = "wmforensics.cli:main"

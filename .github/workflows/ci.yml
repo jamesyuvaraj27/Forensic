@@ -26,6 +26,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements/analysis-py313.txt
           python -m pip install --no-deps -r requirements/analysis-nodeps.txt
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,figures]"
       - name: Test
         run: python -m pytest --cov=wmforensics --cov-report=term-missing

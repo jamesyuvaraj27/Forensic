@@ -51,6 +51,14 @@ wmforensics timeline a.jsonl b.jsonl ... -o timeline.csv --correlation-out corr.
 wmforensics score --ground-truth seed.csv chrome@T0=a.jsonl chrome@T1H=b.jsonl --baseline T0
 ```
 
+### Paper figures (optional)
+
+```
+pip install -e ".[figures]"
+python tools/paper/make_figures.py --out figs --recovery items.csv --recovery-phases T0     --survival items.csv --timeline-records <analyze out>/records     --timeline-start "YYYY-MM-DD HH:MM" --timeline-end "YYYY-MM-DD HH:MM" --tz +05:30
+```
+Reads only score item CSVs and record JSONL (ids, states, times); no message content is plotted.
+
 ## Core integrity features
 - **Hashing:** streaming SHA-256 (validated against FIPS 180-2 test vectors). Directory manifests detect modified, missing and added files.
 - **Chain of custody:** append-only JSONL log in which each entry's hash links to the previous one. Edits, deletions and reordering are detected; truncation is detected against a recorded head anchor.
