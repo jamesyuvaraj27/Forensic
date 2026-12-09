@@ -48,15 +48,33 @@ def read_prefetch(path: str | Path, scca_module: Any = None) -> dict[str, Any]:
         pf.close()
 
 
+def _exe_from_filename(name: str) -> str:
+    """``CHROME.EXE-AED7BA3D.pf`` -> ``CHROME.EXE`` (the name Windows gives every Prefetch file)."""
+    stem = name[:-3] if name.lower().endswith(".pf") else name
+    return stem.rsplit("-", 1)[0] if "-" in stem else stem
+
+
 def prefetch_records(path: str | Path, ctx: ParseContext, hasher: SourceHasher | None = None, *,
-                     pattern: str | None = DEFAULT_PATTERN, scca_module: Any = None) -> Iterator[EvidenceRecord]:
-    """Records for a .pf file or every .pf file in a folder (sorted, read-only)."""
+                     pattern: str | None = DEFAULT_PATTERN, scca_module: Any = None,
+                     damage: list[str] | None = None) -> Iterator[EvidenceRecord]:
+    """Records for a .pf file or every .pf file in a folder (sorted, read-only).
+
+    Files whose name does not match ``pattern`` are not opened. A file libscca cannot read is
+    skipped and reported in ``damage`` instead of stopping the whole folder.
+    """
     p = Path(path)
     files = sorted(p.glob("*.pf")) if p.is_dir() else [p]
     hasher = hasher or SourceHasher(ctx.evidence_root)
     rx = re.compile(pattern, re.I) if pattern else None
     for f in files:
-        info = read_prefetch(f, scca_module)
+        if rx and not rx.search(_exe_from_filename(f.name)):
+            continue
+        try:
+            info = read_prefetch(f, scca_module)
+        except (IOError, OSError, ValueError) as exc:
+            if damage is not None:
+                damage.append(f"{f.name}: unreadable ({str(exc).split('.')[0]})")
+            continue
         exe = info["executable"] or ""
         if rx and not rx.search(exe):
             continue

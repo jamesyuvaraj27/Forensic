@@ -142,7 +142,8 @@ def _cmd_parse(args: argparse.Namespace) -> int:
         notes += scan.damage
     elif args.kind == "prefetch":
         from wmforensics.os_artifacts.prefetch import DEFAULT_PATTERN, prefetch_records
-        records = prefetch_records(src, ctx, hasher, pattern=None if args.all else DEFAULT_PATTERN)
+        records = prefetch_records(src, ctx, hasher, pattern=None if args.all else DEFAULT_PATTERN,
+                                   damage=notes)
     elif args.kind == "evtx":
         from wmforensics.os_artifacts.evtx import DEFAULT_PROCESS_PATTERN, evtx_records
         records = evtx_records(src, ctx, hasher, process_pattern=None if args.all else DEFAULT_PROCESS_PATTERN)

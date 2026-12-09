@@ -76,6 +76,29 @@ def test_prefetch_records(tmp_path):
     assert len(everything) == 3
 
 
+def test_prefetch_damaged_file_is_skipped_and_reported(tmp_path):
+    t1 = datetime(2026, 12, 8, 16, 0, tzinfo=UTC)
+    FakePf.data = {"FIREFOX.EXE-1.pf": {"exe": "FIREFOX.EXE", "count": 1, "times": [to_filetime(t1)]},
+                   "SVCHOST.EXE-2.pf": {"exe": "SVCHOST.EXE", "count": 1, "times": [to_filetime(t1)]},
+                   "WRONGNAME.pf": {"exe": "NOTEPAD.EXE", "count": 1, "times": [to_filetime(t1)]}}
+    for name in [*FakePf.data, "BRAVE.EXE-3.pf"]:            # BRAVE has no fake entry: open() fails
+        (tmp_path / name).write_bytes(b"x")
+
+    class Broken(FakePf):
+        def open(self, path):
+            if "BRAVE" in path:
+                raise OSError("pyscca_file_open: unable to open file. more detail")
+            super().open(path)
+
+    ctx = ParseContext(case_id="C", run_id="R")
+    damage = []
+    recs = list(prefetch_records(tmp_path, ctx, scca_module=types.SimpleNamespace(file=Broken), damage=damage))
+    assert [r.extra["process"] for r in recs] == ["firefox.exe"]       # svchost never opened; WRONGNAME filtered
+    assert damage == ["BRAVE.EXE-3.pf: unreadable (pyscca_file_open: unable to open file)"]
+    assert list(prefetch_records(tmp_path / "BRAVE.EXE-3.pf", ctx,
+                                 scca_module=types.SimpleNamespace(file=Broken))) == []
+
+
 # --- EVTX -------------------------------------------------------------------------------
 NS = "http://schemas.microsoft.com/win/2004/08/events/event"
 
