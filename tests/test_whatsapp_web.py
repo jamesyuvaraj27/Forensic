@@ -5,6 +5,7 @@ an edit, a "delete for everyone", a "delete for me", a photo sent in HD and a le
 plaintext body. All JIDs are fake (``1000…@lid`` / ``2000…@c.us``).
 """
 
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -20,6 +21,9 @@ from leveldb_fixture import (
 )
 
 from wmforensics.apps.whatsapp_web import (
+    parse_sync_index,
+    sync_action_records,
+    sync_message_key,
     chat_records,
     is_whatsapp_origin,
     jid,
@@ -63,7 +67,8 @@ def wa_dir(tmp_path, request):
     w.batch(("put", idb_global_db_name(request.param, "model-storage"), b"\x01"),
             ("put", idb_db_meta(1, 3), b"\x02"),
             ("put", idb_store_name(1, 1), "message".encode("utf-16-be")),
-            ("put", idb_store_name(1, 2), "chat".encode("utf-16-be")))
+            ("put", idb_store_name(1, 2), "chat".encode("utf-16-be")),
+            ("put", idb_store_name(1, 3), "sync-actions".encode("utf-16-be")))
     w.batch(put("PLAIN", msg("PLAIN")))
     w.batch(put("PLAIN", msg("PLAIN", ack=3)))                                   # delivered/read
     # delete for everyone as seen in MAP-CHROME: marker under a new key, original key deleted
@@ -80,6 +85,12 @@ def wa_dir(tmp_path, request):
                             latestEditMsgKey=mkey("EDITKEY"))))
     w.batch(put("FORME", msg("FORME", t=T + 180)))
     w.batch(("del", idb_data_key(1, 1, idb_string_key(mkey("FORME")))))          # delete for me
+    idx = json.dumps(["deleteMessageForMe", CHAT, "FORME", "1", "0"])
+    w.batch(("put", idb_data_key(1, 3, idb_string_key(idx)),
+             idb_value({"index": idx, "action": "deleteMessageForMe", "actionState": "Success",
+                        "collection": "regular_high", "timestamp": (T + 200) * 1000, "version": 3})))
+    w.batch(("put", idb_data_key(1, 3, idb_string_key('["setting_locale"]')),
+             idb_value({"index": '["setting_locale"]', "action": "setting_locale", "timestamp": (T + 5) * 1000})))
     w.batch(put("HDP", msg("HDP", type="image", pairedMediaType="SD_IMAGE_PARENT",
                            mimetype="image/jpeg", size=127503.0, filehash="fake-hash-1")))
     w.batch(put("HDC", msg("HDC", type="image", pairedMediaType="HD_IMAGE_CHILD",
@@ -165,6 +176,23 @@ def test_edit_and_delete_for_me(wa_dir, ctx):
     assert "removed" in gone.extra["lifecycle"] and gone.extra["versions_of_key"] == 2
 
 
+def test_delete_for_me_sync_action(wa_dir, ctx):
+    _, by = _msgs(wa_dir, ctx)
+    (gone,) = by["FORME"]
+    assert "deleted_for_me" in gone.extra["lifecycle"]
+    assert gone.extra["delete_for_me_time_utc"] == "2025-12-07T18:44:03+00:00"
+    events = list(sync_action_records(scan_indexeddb(wa_dir), ctx))
+    assert {e.extra["action"] for e in events} == {"deleteMessageForMe", "setting_locale"}
+    (dfm,) = [e for e in events if e.extra["action"] == "deleteMessageForMe"]
+    assert dfm.artifact_type is ArtifactType.APP_EVENT and dfm.extra["msg_key"] == mkey("FORME")
+    assert dfm.extra["from_me"] is True and dfm.chat_id == CHAT and dfm.verify_hash()
+    assert dfm.timestamp_utc == datetime(2025, 12, 7, 18, 44, 3, tzinfo=timezone.utc)
+    (loc,) = [e for e in events if e.extra["action"] == "setting_locale"]
+    assert "msg_key" not in loc.extra
+    assert parse_sync_index("not json") is None and parse_sync_index('["a"]') == ["a"]
+    assert sync_message_key(["x", CHAT]) == (None, None)
+
+
 def test_hd_photo_is_two_records_and_media_fields(wa_dir, ctx):
     _, by = _msgs(wa_dir, ctx)
     (parent,), (child,) = by["HDP"], by["HDC"]
@@ -185,7 +213,7 @@ def test_chats_and_combined_output(wa_dir, ctx):
     assert chat.artifact_type is ArtifactType.CHAT and chat.chat_id == CHAT and chat.content_preview is None
     assert chat.extra["unread_count"] == 0 and chat.timestamp_utc is not None
     all_recs = list(whatsapp_records(scan_indexeddb(wa_dir), ctx))
-    assert len(all_recs) == 15 and sum(r.artifact_type is ArtifactType.CHAT for r in all_recs) == 1
+    assert len(all_recs) == 17 and sum(r.artifact_type is ArtifactType.CHAT for r in all_recs) == 1
 
 
 def test_other_origins_are_ignored(tmp_path, ctx):
@@ -216,4 +244,4 @@ def test_cli_parse_whatsapp(wa_dir, tmp_path, capsys):
     assert "WhatsApp messages: 10 keys, 14 versions, 13 encrypted" in text
     assert "revoked=2" in text and "revoke_marker=1" in text and "removed=2" in text and "hd_child=1" in text
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert len(rows) == 15 and {r["app"] for r in rows} == {"whatsapp_web"}
+    assert len(rows) == 17 and {r["app"] for r in rows} == {"whatsapp_web"}

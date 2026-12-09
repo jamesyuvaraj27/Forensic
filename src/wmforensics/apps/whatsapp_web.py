@@ -170,6 +170,47 @@ def message_lifecycle(entries: Iterable[IdbEntry]) -> dict[str, set[str]]:
 
 
 # --- records ----------------------------------------------------------------------------
+
+SYNC_STORE = "sync-actions"
+
+
+def parse_sync_index(index: Any) -> list[Any] | None:
+    """The JSON array a sync action is indexed by, e.g. ``["deleteMessageForMe", chat, id, "1", "0"]``."""
+    import json
+    index = _val(index)
+    if isinstance(index, str):
+        try:
+            index = json.loads(index)
+        except ValueError:
+            return None
+    return index if isinstance(index, list) and index and isinstance(index[0], str) else None
+
+
+def sync_message_key(parts: list[Any]) -> tuple[str | None, bool | None]:
+    """``(msg key, from_me)`` for a message-level sync action (index ``[action, chat, id, fromMe, ...]``)."""
+    if len(parts) >= 4 and all(isinstance(x, str) for x in parts[1:4]) and parts[3] in ("0", "1"):
+        from_me = parts[3] == "1"
+        return f"{'true' if from_me else 'false'}_{parts[1]}_{parts[2]}", from_me
+    return None, None
+
+
+def deleted_for_me(entries: Iterable[IdbEntry]) -> dict[str, datetime | None]:
+    """``{msg key: action time}`` of ``deleteMessageForMe`` sync actions (any stored version)."""
+    out: dict[str, datetime | None] = {}
+    for e in entries:
+        if not _is_whatsapp(e, SYNC_STORE) or e.state is VersionState.TOMBSTONE:
+            continue
+        value = e.value if isinstance(e.value, dict) else {}
+        parts = parse_sync_index(value.get("index")) or parse_sync_index(e.key)
+        if not parts or (_val(value.get("action")) or parts[0]) != "deleteMessageForMe":
+            continue
+        key, _ = sync_message_key(parts)
+        if key:
+            t = unix_to_utc(value.get("timestamp"), millis=True)
+            if key not in out or (t and (out[key] is None or t < out[key])):  # type: ignore[operator]
+                out[key] = t
+    return out
+
 def _opaque_info(value: dict[str, Any]) -> dict[str, Any] | None:
     """Describe the encrypted blob without copying it (scheme, key id, sizes, hash)."""
     blob = _val(value.get("msgRowOpaqueData"))
@@ -196,6 +237,7 @@ def message_records(
     hasher = hasher or SourceHasher(ctx.evidence_root)
     entries = [e for e in scan.entries if _is_whatsapp(e, "message")]
     lifecycle = message_lifecycle(entries)
+    for_me = deleted_for_me(scan.entries)
     revoked_keys = {k for k, f in lifecycle.items() if "revoked" in f}
     markers = revoke_links(entries)
     versions_per_key: dict[str, int] = defaultdict(int)
@@ -234,6 +276,10 @@ def message_records(
         }
         if k in markers:
             extra["revoke_marker_key"] = markers[k]
+        if extra["msg_key"] in for_me:
+            extra["lifecycle"] = sorted(set(extra["lifecycle"]) | {"deleted_for_me"})
+            if for_me[extra["msg_key"]]:
+                extra["delete_for_me_time_utc"] = _iso(for_me[extra["msg_key"]])
         revoke_at = unix_to_utc(value.get("revokeTimestamp"))
         if revoke_at:
             extra["revoke_time_utc"] = _iso(revoke_at)
@@ -305,8 +351,55 @@ def chat_records(
         )
 
 
+def sync_action_records(
+    scan: IdbScan,
+    ctx: ParseContext,
+    hasher: SourceHasher | None = None,
+) -> Iterator[EvidenceRecord]:
+    """One ``app_event`` record per stored WhatsApp sync action (app-state mutation).
+
+    ``deleteMessageForMe`` actions keep the message key and the action time after the message
+    itself is gone, so a delete-for-me leaves dated evidence (lab run R4: same time in all clients).
+    """
+    hasher = hasher or SourceHasher(ctx.evidence_root)
+    for e in scan.entries:
+        if not _is_whatsapp(e, SYNC_STORE) or e.state is VersionState.TOMBSTONE:
+            continue
+        value = to_jsonable(e.value) if isinstance(e.value, dict) else {}
+        parts = parse_sync_index(value.get("index")) or parse_sync_index(e.key)
+        if not parts:
+            continue
+        action = _val(value.get("action")) or parts[0]
+        msg_key, from_me = sync_message_key(parts)
+        when = unix_to_utc(value.get("timestamp"), millis=True)
+        extra: dict[str, Any] = {
+            "action": action,
+            "action_state": _val(value.get("actionState")),
+            "collection": _val(value.get("collection")),
+            "leveldb_seq": e.seq,
+            "leveldb_state": e.state.value,
+            "database_state": "live" if e.database_live else "deleted",
+        }
+        if msg_key:
+            extra.update(msg_key=msg_key, from_me=from_me)
+        if e.decode_error:
+            extra["decode_error"] = e.decode_error
+        yield build_record(
+            ctx, hasher, e.origin_file,
+            artifact_type=ArtifactType.APP_EVENT,
+            record_state=e.record_state,
+            extractor=EXTRACTOR,
+            timestamp_utc=when,
+            timestamp_source="model-storage.sync-actions.timestamp (action time, ms)" if when else None,
+            chat_id=parts[1] if len(parts) > 1 and isinstance(parts[1], str) else None,
+            app=APP,
+            extra=extra,
+        )
+
+
 def whatsapp_records(scan: IdbScan, ctx: ParseContext, hasher: SourceHasher | None = None) -> Iterator[EvidenceRecord]:
-    """All WhatsApp Web records (messages, then chats) of one IndexedDB scan."""
+    """All WhatsApp Web records (messages, chats, sync actions) of one IndexedDB scan."""
     hasher = hasher or SourceHasher(ctx.evidence_root)
     yield from message_records(scan, ctx, hasher)
     yield from chat_records(scan, ctx, hasher)
+    yield from sync_action_records(scan, ctx, hasher)

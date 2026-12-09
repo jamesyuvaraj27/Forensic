@@ -87,6 +87,9 @@ def describe(r: dict[str, Any]) -> tuple[str, str, str]:
         if src == "prefetch":
             detail = f"{detail} run[{e.get('run_index')}] of {e.get('run_count')}"
         return src, name, detail
+    if kind == "app_event":
+        key = str(e.get("msg_key") or "")
+        return "whatsapp", str(e.get("action") or "app_event"), f"key=...{key[-8:]}" if key else ""
     if kind == "history":
         return "history", "visit", (r.get("content_preview") or e.get("url") or "")[:120]
     return kind or "other", kind or "", ""

@@ -233,7 +233,7 @@ def score_run(label: str, items: Sequence[GroundTruthItem], records: Iterable[di
             bodies = {b for x in recs if (x.get("extra") or {}).get("msg_type") in wanted
                       for b in [_body_id(x)] if b}
             out.pre_edit_recovered = item.action == "edit" and len(bodies) >= 2
-            out.deletion_evidenced = bool(flags & {"revoked", "removed"})
+            out.deletion_evidenced = bool(flags & {"revoked", "removed", "deleted_for_me"})
         if item.action == "delete_everyone":
             markers = candidates(lambda t: "revoked" in t)
             if markers:

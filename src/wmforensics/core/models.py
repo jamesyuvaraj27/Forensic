@@ -30,6 +30,7 @@ class ArtifactType(str, Enum):
     CACHE = "cache"
     HISTORY = "history"
     OS_EVENT = "os_event"
+    APP_EVENT = "app_event"  # app-level action stored by the client (e.g. a WhatsApp sync action)
     STORAGE = "storage"    # raw web-storage entry (Local Storage / IndexedDB) not yet interpreted by an app plugin
 
 
