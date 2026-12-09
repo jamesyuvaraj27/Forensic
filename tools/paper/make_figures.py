@@ -40,7 +40,7 @@ INK, INK2, GRID = "#1f1f1f", "#5f5f5f", "#e3e3e3"
 CLIENTS = ["chrome", "edge", "brave", "firefox", "whatsapp_desktop"]
 CLIENT_LABEL = {"chrome": "Chrome", "edge": "Edge", "brave": "Brave", "firefox": "Firefox",
                 "whatsapp_desktop": "WA Desktop"}
-PHASE_LABEL = {"T0": "T0", "T1H": "T+1 h", "T24H": "T+24 h"}
+PHASE_LABEL = {"T0": "0", "T1H": "1", "T24H": "24"}  # hours after the T0 collection
 DELETE_ACTIONS = ("delete_everyone", "delete_me")
 PREVIEW = False
 
@@ -150,7 +150,8 @@ def fig_survival(runs: dict[str, list[dict[str, str]]], out: Path) -> None:
                 names.append(nm)
     fig.legend(handles, names, loc="upper center", ncol=3, frameon=False, handlelength=1.6,
                columnspacing=0.9, bbox_to_anchor=(0.5, 1.02))
-    fig.tight_layout(pad=0.3, rect=(0, 0, 1, 0.86))
+    fig.supxlabel("Hours after first collection (T0)", fontsize=7, color=INK, y=0.0)
+    fig.tight_layout(pad=0.3, rect=(0, 0.03, 1, 0.86))
     fig.savefig(out, bbox_inches="tight", pad_inches=0.02)
     if PREVIEW:
         fig.savefig(out.with_suffix(".png"), dpi=200, bbox_inches="tight", pad_inches=0.02)
