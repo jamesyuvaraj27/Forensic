@@ -140,6 +140,12 @@ def _cmd_parse(args: argparse.Namespace) -> int:
         scan = _scan_idb(src)
         records = _whatsapp_summary(whatsapp_records(scan, ctx, hasher))
         notes += scan.damage
+    elif args.kind == "prefetch":
+        from wmforensics.os_artifacts.prefetch import DEFAULT_PATTERN, prefetch_records
+        records = prefetch_records(src, ctx, hasher, pattern=None if args.all else DEFAULT_PATTERN)
+    elif args.kind == "evtx":
+        from wmforensics.os_artifacts.evtx import DEFAULT_PROCESS_PATTERN, evtx_records
+        records = evtx_records(src, ctx, hasher, process_pattern=None if args.all else DEFAULT_PROCESS_PATTERN)
     else:
         from wmforensics.parsers.history import history_records, scan_history
         records = history_records(scan_history(src), ctx, hasher)
@@ -237,6 +243,53 @@ def _cmd_score(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_timeline(args: argparse.Namespace) -> int:
+    """Merge parsed JSONL files into one timeline; optionally corroborate messages with OS events."""
+    from datetime import datetime
+    from pathlib import Path
+
+    from wmforensics.eval.score import parse_tz
+    from wmforensics.timeline.build import (build_timeline, correlate, correlation_summary, load_jsonl,
+                                            write_timeline_csv)
+
+    for p in args.records:
+        if not Path(p).is_file():
+            print(f"error: not found: {p}", file=sys.stderr)
+            return 2
+    records = load_jsonl(args.records)
+    tz = parse_tz(args.tz)
+    try:
+        start = datetime.fromisoformat(args.start) if args.start else None
+        end = datetime.fromisoformat(args.end) if args.end else None
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if (start and start.tzinfo is None) or (end and end.tzinfo is None):
+        print("error: --start/--end need a UTC offset, e.g. 2026-12-08T18:00:00+05:30", file=sys.stderr)
+        return 2
+    events = build_timeline(records, tz, all_versions=args.all_versions, start=start, end=end)
+    print(f"{len(records)} record(s) in, {len(events)} timeline event(s)")
+    if args.out:
+        write_timeline_csv(events, args.out)
+        print(f"written: {args.out}")
+    results = correlate(records, window_s=args.window, span_gap_s=args.span_gap)
+    if results:
+        print(f"message corroboration (inside an app activity span, +/-{args.window:.0f} s):")
+        for app, s in sorted(correlation_summary(results).items()):
+            gap = "n/a" if s["median_gap_s"] is None else f"{s['median_gap_s']:.0f}"
+            print(f"  {app or '?':<18} {s['corroborated']}/{s['messages']} corroborated, "
+                  f"median gap {gap} s, clock-change flags {s['clock_flags']}")
+        if args.correlation_out:
+            import csv
+            from dataclasses import asdict
+            with open(args.correlation_out, "w", newline="", encoding="utf-8") as fh:
+                w = csv.DictWriter(fh, fieldnames=list(asdict(results[0])))
+                w.writeheader()
+                w.writerows(asdict(c) for c in results)
+            print(f"written: {args.correlation_out}")
+    return 0
+
+
 def _is_firefox_idb(path) -> bool:
     """Firefox origin folder / idb folder / .sqlite file (Chromium IndexedDB is a *.leveldb folder)."""
     if path.is_file():
@@ -307,10 +360,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_ing.set_defaults(func=_cmd_ingest)
 
     p_parse = sub.add_parser("parse", help="run one parser on a WORKING COPY and export records as JSONL")
-    p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history", "whatsapp"],
-                         help="whatsapp = WhatsApp Web messages/chats from the web.whatsapp.com IndexedDB")
+    p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history", "whatsapp", "prefetch", "evtx"],
+                         help="whatsapp = WhatsApp Web messages/chats from the web.whatsapp.com IndexedDB; "
+                              "prefetch/evtx = Windows run times and events (browser/WhatsApp processes)")
     p_parse.add_argument("path", help="LevelDB folder (Local Storage/leveldb, *.indexeddb.leveldb), Firefox origin/idb folder, "
-                         "or History/places.sqlite")
+                         "History/places.sqlite, a Prefetch folder/.pf file, or an evtx folder/.evtx file")
+    p_parse.add_argument("--all", action="store_true",
+                         help="prefetch/evtx: keep every process, not only browsers and WhatsApp")
     p_parse.add_argument("--run-id", required=True)
     p_parse.add_argument("--case-id", default="WMF-2026")
     p_parse.add_argument("--browser")
@@ -330,6 +386,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("-o", "--out", help="per-run summary CSV")
     p_score.add_argument("--items-out", help="per-item CSV (ids, states, times; no content)")
     p_score.set_defaults(func=_cmd_score)
+
+    p_tl = sub.add_parser("timeline", help="merge parsed JSONL files into one UTC timeline and corroborate messages")
+    p_tl.add_argument("records", nargs="+", help="JSONL files from 'parse' (whatsapp, history, prefetch, evtx)")
+    p_tl.add_argument("--tz", default="+05:30", help="offset for the local-time column (default +05:30)")
+    p_tl.add_argument("--start", help="ISO time with offset, e.g. 2026-12-08T18:00:00+05:30")
+    p_tl.add_argument("--end", help="ISO time with offset")
+    p_tl.add_argument("--all-versions", action="store_true", help="one line per message version, not per key")
+    p_tl.add_argument("--window", type=float, default=300.0, help="margin around activity spans in seconds (default 300)")
+    p_tl.add_argument("--span-gap", type=float, default=3600.0,
+                      help="max seconds between process starts within one activity span (default 3600)")
+    p_tl.add_argument("-o", "--out", help="timeline CSV")
+    p_tl.add_argument("--correlation-out", help="per-message corroboration CSV")
+    p_tl.set_defaults(func=_cmd_timeline)
     return parser
 
 
