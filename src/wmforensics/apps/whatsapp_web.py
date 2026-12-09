@@ -147,8 +147,10 @@ def message_lifecycle(entries: Iterable[IdbEntry]) -> dict[str, set[str]]:
     for k, versions in by_key.items():
         flags: set[str] = set()
         newest = max(versions, key=lambda v: v.seq)
-        if newest.state is VersionState.TOMBSTONE:
-            flags.add("removed")
+        if newest.state is VersionState.TOMBSTONE or (
+                newest.state is VersionState.DELETED
+                and not any(v.state is VersionState.CURRENT for v in versions)):
+            flags.add("removed")      # tombstoned, or only deleted copies remain (e.g. carved)
         if not newest.database_live:
             flags.add("database_deleted")
         if k in targets:

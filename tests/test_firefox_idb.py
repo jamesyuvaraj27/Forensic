@@ -10,7 +10,7 @@ from wmforensics.cli import main
 from wmforensics.core.hashing import hash_tree
 from wmforensics.core.models import ArtifactType, RecordState
 from wmforensics.parsers.base import ParseContext
-from wmforensics.parsers.firefox_idb import LIMITATION, database_files, scan_firefox_idb
+from wmforensics.parsers.firefox_idb import CARVE_LIMITATION as LIMITATION, database_files, scan_firefox_idb
 
 pytest.importorskip("dfindexeddb")
 

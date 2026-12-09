@@ -9,10 +9,10 @@ Base paper: G. Kim, U. Hur, S. Kang, J. Kim, "Analyzing the Web and UWP versions
 ## Status
 Version 0.1.0 (research prototype, December 2026). Implemented and tested: integrity core (hashing, chain of custody,
 evidence model, case database); lab VM collection scripts; Chromium Local Storage / IndexedDB (incl. deleted and
-overwritten versions) and History parsers; Firefox IndexedDB reader (live records); WhatsApp Web / WhatsApp Desktop
+overwritten versions) and History parsers; Firefox IndexedDB reader (live records plus deleted/superseded rows carved from SQLite free space); WhatsApp Web / WhatsApp Desktop
 (WebView2) message-lifecycle plugin; Prefetch and Event Log parsers; UTC timeline with corroboration; scoring
 against ground truth; one-command analysis with an HTML report. Not yet implemented: Telegram Web, cache /
-Service Worker parsing, Jump Lists, SRUM, memory analysis, Firefox deleted-page recovery.
+Service Worker parsing, Jump Lists, SRUM, memory analysis, Firefox WAL-frame carving.
 
 ## Installation
 Core layer: Python 3.11+. The artifact parsers need **Python 3.13** (their compiled
