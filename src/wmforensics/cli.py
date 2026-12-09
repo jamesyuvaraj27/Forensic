@@ -164,6 +164,79 @@ def _cmd_parse(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fmt(v, pct=True):
+    if v is None:
+        return "n/a"
+    return f"{v * 100:.0f}%" if pct else f"{v:.1f}"
+
+
+def _cmd_score(args: argparse.Namespace) -> int:
+    """Score parsed WhatsApp JSONL files against a ground-truth seed CSV (no content printed)."""
+    import csv
+    from pathlib import Path
+
+    from wmforensics.eval.score import load_ground_truth, load_records, score_run, survival, write_items_csv
+
+    items = load_ground_truth(args.ground_truth, args.tz, args.account)
+    runs = []
+    for spec in args.runs:
+        label, sep, path = spec.partition("=")
+        if not sep:
+            label, path = Path(spec).stem, spec
+        if not Path(path).is_file():
+            print(f"error: not found: {path}", file=sys.stderr)
+            return 2
+        runs.append(score_run(label, items, load_records(path), tolerance_s=args.tolerance))
+    by_label = {r.label: r for r in runs}
+
+    def baseline_for(label: str):
+        """``--baseline LABEL`` = one run for all; ``--baseline PHASE`` with labels GROUP@PHASE = same group."""
+        if not args.baseline:
+            return None
+        if args.baseline in by_label:
+            return by_label[args.baseline]
+        group = label.rsplit("@", 1)[0]
+        return by_label.get(f"{group}@{args.baseline}")
+
+    if args.baseline and not any(baseline_for(r.label) for r in runs):
+        print(f"error: baseline {args.baseline!r} matches no run (use a label, or a phase with GROUP@PHASE labels)",
+              file=sys.stderr)
+        return 2
+    rows = []
+    for r in runs:
+        row = r.summary()
+        b = baseline_for(r.label)
+        row.update(survival(b, r) if b else {"esr": None, "esr_deleted": None, "esr_pre_edit": None})
+        rows.append(row)
+    base = bool(args.baseline)
+    print(f"ground truth: {len(items)} item(s) from {args.ground_truth}")
+    head = f"{'run':<28}{'ARR':>6}{'Deleted':>9}{'PreEdit':>9}{'DSR':>6}{'MAE s':>7}{'max s':>7}"
+    if base:
+        head += f"{'ESR':>6}{'ESR-del':>9}"
+    print(head)
+    for row in rows:
+        line = (f"{row['run']:<28}{_fmt(row['arr']):>6}{_fmt(row['deleted_recovery']):>9}"
+                f"{_fmt(row['pre_edit_recovery']):>9}{_fmt(row['dsr']):>6}"
+                f"{_fmt(row['mae_s'], False):>7}{_fmt(row['max_err_s'], False):>7}")
+        if base:
+            line += f"{_fmt(row['esr']):>6}{_fmt(row['esr_deleted']):>9}"
+        print(line)
+    for r in runs:
+        missing = [i.item_id for i in r.items if not i.present]
+        if missing:
+            print(f"  {r.label}: not found: {', '.join(missing)}")
+    if args.out:
+        with open(args.out, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        print(f"written: {args.out}")
+    if args.items_out:
+        write_items_csv(runs, args.items_out)
+        print(f"written: {args.items_out}")
+    return 0
+
+
 def _is_firefox_idb(path) -> bool:
     """Firefox origin folder / idb folder / .sqlite file (Chromium IndexedDB is a *.leveldb folder)."""
     if path.is_file():
@@ -245,6 +318,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_parse.add_argument("--evidence-root", help="store source paths relative to this folder")
     p_parse.add_argument("-o", "--out", help="JSONL output file (keep it outside the repository)")
     p_parse.set_defaults(func=_cmd_parse)
+
+    p_score = sub.add_parser("score", help="score parsed WhatsApp JSONL runs against a ground-truth seed CSV")
+    p_score.add_argument("runs", nargs="+", help="LABEL=records.jsonl (or just the path; label = file stem), e.g. chrome@T0=...")
+    p_score.add_argument("--ground-truth", required=True, help="seed CSV (kept outside the repository)")
+    p_score.add_argument("--tz", default="+05:30", help="UTC offset of the ground-truth times (default +05:30)")
+    p_score.add_argument("--account", default="A", help="ground-truth sender id of the lab account (default A)")
+    p_score.add_argument("--tolerance", type=float, default=60.0, help="clock-skew tolerance in seconds")
+    p_score.add_argument("--baseline", help="run label that ESR is measured against, or a phase when labels are GROUP@PHASE "
+                         "(each run is compared with the same group at that phase)")
+    p_score.add_argument("-o", "--out", help="per-run summary CSV")
+    p_score.add_argument("--items-out", help="per-item CSV (ids, states, times; no content)")
+    p_score.set_defaults(func=_cmd_score)
     return parser
 
 
