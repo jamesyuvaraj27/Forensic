@@ -146,7 +146,8 @@ def _cmd_parse(args: argparse.Namespace) -> int:
                                    damage=notes)
     elif args.kind == "evtx":
         from wmforensics.os_artifacts.evtx import DEFAULT_PROCESS_PATTERN, evtx_records
-        records = evtx_records(src, ctx, hasher, process_pattern=None if args.all else DEFAULT_PROCESS_PATTERN)
+        records = evtx_records(src, ctx, hasher, process_pattern=None if args.all else DEFAULT_PROCESS_PATTERN,
+                               damage=notes)
     else:
         from wmforensics.parsers.history import history_records, scan_history
         records = history_records(scan_history(src), ctx, hasher)
@@ -291,6 +292,37 @@ def _cmd_timeline(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_analyze(args: argparse.Namespace) -> int:
+    """Verify a collection, parse a working copy, build timeline/scores and write an HTML report."""
+    from wmforensics.core import CustodyLog, IntegrityError
+    from wmforensics.report.analyze import analyze_collection
+
+    custody = CustodyLog(args.custody) if args.custody else None
+    if custody is not None and not args.actor:
+        print("error: --custody needs --actor", file=sys.stderr)
+        return 2
+    try:
+        res = analyze_collection(args.collection, args.out, case_id=args.case_id, ground_truth=args.ground_truth,
+                                 tz=args.tz, account=args.account, custody=custody, actor=args.actor)
+    except IntegrityError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    except (ValueError, FileNotFoundError, FileExistsError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"{res.collection_id}: {res.files_verified} files verified; working copy unchanged: "
+          f"{'yes' if res.work_copy_unchanged else 'NO'}")
+    for c in res.clients:
+        print(f"  {c.browser:<17} {c.profile:<24} keys={c.message_keys:<4} versions={c.message_versions:<5} "
+              f"history={c.history_visits}")
+    for s in res.scores:
+        print(f"  score {s['run']:<24} ARR={_fmt(s['arr'])} deleted={_fmt(s['deleted_recovery'])} "
+              f"pre-edit={_fmt(s['pre_edit_recovery'])} DSR={_fmt(s['dsr'])}")
+    print(f"timeline: {res.timeline_events} events")
+    print(f"report: {res.report_path}")
+    return 0
+
+
 def _is_firefox_idb(path) -> bool:
     """Firefox origin folder / idb folder / .sqlite file (Chromium IndexedDB is a *.leveldb folder)."""
     if path.is_file():
@@ -400,6 +432,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_tl.add_argument("-o", "--out", help="timeline CSV")
     p_tl.add_argument("--correlation-out", help="per-message corroboration CSV")
     p_tl.set_defaults(func=_cmd_timeline)
+
+    p_an = sub.add_parser("analyze", help="verify a collection, parse a working copy and write an HTML report")
+    p_an.add_argument("collection", help="collection folder (collection.json + manifest.json + browsers/ + os/)")
+    p_an.add_argument("--out", required=True, help="new output folder OUTSIDE the collection and the repository")
+    p_an.add_argument("--case-id", default="WMF-2026")
+    p_an.add_argument("--ground-truth", help="seed CSV to score against (optional)")
+    p_an.add_argument("--tz", default="+05:30", help="local UTC offset for the report and ground truth")
+    p_an.add_argument("--account", default="A", help="ground-truth sender id of the lab account")
+    p_an.add_argument("--custody", help="chain-of-custody JSONL log to record the analysis in (optional)")
+    p_an.add_argument("--actor", help="examiner name for the custody entry")
+    p_an.set_defaults(func=_cmd_analyze)
     return parser
 
 

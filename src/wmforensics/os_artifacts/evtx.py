@@ -132,22 +132,31 @@ def event_records(events: Iterable[tuple[str | Path, dict[str, Any]]], ctx: Pars
                            timestamp_source="evtx TimeCreated", extra=extra)
 
 
-def read_evtx(path: str | Path) -> Iterator[tuple[Path, dict[str, Any]]]:
-    """Yield ``(file, event)`` for a .evtx file or every .evtx file in a folder."""
+def read_evtx(path: str | Path, damage: list[str] | None = None) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Yield ``(file, event)`` for a .evtx file or every .evtx file in a folder.
+
+    A file python-evtx cannot open is skipped and reported in ``damage``; damaged records inside a
+    readable file are skipped one by one.
+    """
     from Evtx.Evtx import Evtx      # noqa: PLC0415 (optional dependency)
 
     p = Path(path)
     for f in (sorted(p.glob("*.evtx")) if p.is_dir() else [p]):
-        with Evtx(str(f)) as log:
-            for rec in log.records():
-                try:
-                    ev = parse_event_xml(rec.xml())
-                except Exception:          # noqa: BLE001 (one damaged record must not stop the log)
-                    ev = None
-                if ev is not None:
-                    yield f, ev
+        try:
+            with Evtx(str(f)) as log:
+                for rec in log.records():
+                    try:
+                        ev = parse_event_xml(rec.xml())
+                    except Exception:          # noqa: BLE001 (one damaged record must not stop the log)
+                        ev = None
+                    if ev is not None:
+                        yield f, ev
+        except Exception as exc:               # noqa: BLE001 (unreadable file: report, continue)
+            if damage is not None:
+                damage.append(f"{f.name}: unreadable ({type(exc).__name__})")
 
 
 def evtx_records(path: str | Path, ctx: ParseContext, hasher: SourceHasher | None = None, *,
-                 process_pattern: str | None = DEFAULT_PROCESS_PATTERN) -> Iterator[EvidenceRecord]:
-    return event_records(read_evtx(path), ctx, hasher, process_pattern=process_pattern)
+                 process_pattern: str | None = DEFAULT_PROCESS_PATTERN,
+                 damage: list[str] | None = None) -> Iterator[EvidenceRecord]:
+    return event_records(read_evtx(path, damage), ctx, hasher, process_pattern=process_pattern)

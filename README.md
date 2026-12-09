@@ -7,7 +7,12 @@ An offline, research-oriented forensic framework that extracts and normalises br
 Base paper: G. Kim, U. Hur, S. Kang, J. Kim, "Analyzing the Web and UWP versions of WhatsApp for digital forensics," *Forensic Science International: Digital Investigation*, vol. 52, 301861, 2025. doi:10.1016/j.fsidi.2024.301861
 
 ## Status
-Version 0.1.0: core layer complete (hashing, chain of custody, evidence model, case database). Artifact parsers not yet implemented.
+Version 0.1.0 (research prototype, December 2026). Implemented and tested: integrity core (hashing, chain of custody,
+evidence model, case database); lab VM collection scripts; Chromium Local Storage / IndexedDB (incl. deleted and
+overwritten versions) and History parsers; Firefox IndexedDB reader (live records); WhatsApp Web / WhatsApp Desktop
+(WebView2) message-lifecycle plugin; Prefetch and Event Log parsers; UTC timeline with corroboration; scoring
+against ground truth; one-command analysis with an HTML report. Not yet implemented: Telegram Web, cache /
+Service Worker parsing, Jump Lists, SRUM, memory analysis, Firefox deleted-page recovery.
 
 ## Installation
 Core layer: Python 3.11+. The artifact parsers need **Python 3.13** (their compiled
@@ -27,6 +32,23 @@ wmforensics hash <file>                       # SHA-256 of one file (read-only)
 wmforensics hash <dir> -o manifest.json       # hash every file in a directory tree
 wmforensics verify manifest.json [--root DIR] # re-hash and compare; exit 1 on any change
 wmforensics --help
+```
+
+Analyse a lab collection in one step (output folder must be new and outside the collection):
+```
+wmforensics analyze <collection> --out <new folder> [--ground-truth seed.csv] [--custody custody.jsonl --actor NAME]
+```
+This re-hashes the collection against its manifest, copies only the needed stores to `<out>/work`, parses that copy
+read-only, re-hashes it afterwards, and writes `records/*.jsonl`, `timeline.csv`, `correlation.csv`,
+`scores.csv` (with ground truth), `summary.json` and `report.html`. Message bodies (encrypted at rest) and key
+material are never exported.
+
+Individual steps:
+```
+wmforensics discover <collection>                               # list browser / WhatsApp Desktop profiles
+wmforensics parse whatsapp|indexeddb|localstorage|history|prefetch|evtx <path> --run-id ID -o out.jsonl
+wmforensics timeline a.jsonl b.jsonl ... -o timeline.csv --correlation-out corr.csv
+wmforensics score --ground-truth seed.csv chrome@T0=a.jsonl chrome@T1H=b.jsonl --baseline T0
 ```
 
 ## Core integrity features
