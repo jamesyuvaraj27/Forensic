@@ -25,6 +25,7 @@ which keeps the release compatible.
 | R6b | `dissect.esedb` (Fox-IT) | Alternative SRUM reader | Apache-2.0 (PyPI metadata; older notes said AGPL) | 3.18, repo archived 2025-11 (moved into `fox-it/dissect` monorepo) | pure Python | **Fallback only**, if R6 fails on our files |
 | R7 | Hindsight (obsidianforensics) | Baseline tool for comparison on Chrome runs (5.5) | Apache-2.0 | pushed 2026-12-06, 1574★ | separate tool | **Adopt as baseline** (run separately, never imported) |
 | R8 | `Jinja2` | HTML report (6.x) | BSD | 3.1.6 | py3 | Adopt in phase 6 (evaluated again then) |
+| R9 | MiKTeX (miktex.org) | Compile the IEEE paper locally (7.3); writing tool only, never part of the framework or its release | Open source (miktex.org/copying) | 25.12, released 2025-12-31 | Windows; per-user install via winget, installer SHA-256 verified by winget (14b42dd9…6c62); packages auto-installed from CTAN on first use | **Adopt** (2026-12-09) |
 
 ## Compatibility finding: Python version
 
