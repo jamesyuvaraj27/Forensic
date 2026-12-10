@@ -33,6 +33,7 @@ results/raw/
 
 # --- Internal planning / working docs (kept locally, NOT delivered to client) ---
 CLAUDE.md
+AGENTS.md
 PRECAUTIONS.md
 PROGRESS.md
 IMPLEMENTATION_PLAN.md

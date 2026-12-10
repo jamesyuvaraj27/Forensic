@@ -36,7 +36,7 @@ $ErrorActionPreference = 'Stop'
 $CollectorVersion = '1.0.1'
 
 # --- safety guard: must be first ---------------------------------------------------
-$cs = Get-CimInstance Win32_ComputerSystem
+$cs = if (Test-Path -LiteralPath $LabMarker) { Get-CimInstance Win32_ComputerSystem }
 $isVm = ($cs.Model -eq 'Virtual Machine' -and $cs.Manufacturer -eq 'Microsoft Corporation')
 $isLab = $isVm -and (Test-Path -LiteralPath $LabMarker)
 # Write-Warning (not only stderr) so the reason also reaches the host through PowerShell Direct.
@@ -47,6 +47,9 @@ function Stop-Collection([int] $Code, [string] $Message) {
 }
 if (-not $isLab -and -not $UserProfileRoot) {
     Stop-Collection 3 'Refusing to run outside the prepared lab VM without -UserProfileRoot (would copy real browser data).'
+}
+if (-not $isLab -and -not $SkipOsArtifacts) {
+    Stop-Collection 3 'Refusing host OS collection outside the prepared lab VM.'
 }
 if (-not $UserProfileRoot) { $UserProfileRoot = $env:USERPROFILE }
 
@@ -170,7 +173,11 @@ try {
 } catch {
     $warnings.Add("could not query WhatsApp Desktop version: $($_.Exception.Message)")
 }
-$os = Get-CimInstance Win32_OperatingSystem
+$os = if ($isLab) {
+    Get-CimInstance Win32_OperatingSystem
+} else {
+    [pscustomobject]@{ Caption = 'Windows (synthetic profile)'; BuildNumber = [Environment]::OSVersion.Version.Build }
+}
 
 $meta = [ordered]@{
     run_id            = $RunId

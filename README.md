@@ -2,7 +2,7 @@
 
 **Digital Forensic Framework for Automated Artifact Recovery and Anti-Forensic Resistance Testing of Web-Based Messaging Applications**
 
-An offline, research-oriented forensic framework that extracts and normalises browser-stored artifacts (IndexedDB, LevelDB, Local Storage, Cache Storage, Service Worker data) left by web-based messengers (WhatsApp Web, Telegram Web) across Chrome, Edge, Brave and Firefox. It measures how much evidence survives private browsing and anti-forensic countermeasures, and correlates findings with Windows artifacts (Prefetch, Jump Lists, Event Logs, SRUM, browser history) into a SHA-256-verified timeline.
+An offline research framework for WhatsApp Web and WhatsApp Desktop on Windows. It reconstructs message metadata from Chromium and Firefox storage, correlates records with Windows process activity, and scores recovery against scripted ground truth.
 
 Base paper: G. Kim, U. Hur, S. Kang, J. Kim, "Analyzing the Web and UWP versions of WhatsApp for digital forensics," *Forensic Science International: Digital Investigation*, vol. 52, 301861, 2025. doi:10.1016/j.fsidi.2024.301861
 
@@ -43,6 +43,8 @@ read-only, re-hashes it afterwards, and writes `records/*.jsonl`, `timeline.csv`
 `scores.csv` (with ground truth), `summary.json` and `report.html`. Message bodies (encrypted at rest) and key
 material are never exported.
 
+To save a PDF case report, open the generated HTML offline and choose Print -> Save as PDF. The CLI writes HTML directly.
+
 Individual steps:
 ```
 wmforensics discover <collection>                               # list browser / WhatsApp Desktop profiles
@@ -66,6 +68,20 @@ Reads only score item CSVs and record JSONL (ids, states, times); no message con
 - **Case database:** SQLite storage with atomic inserts, case-ID binding, tamper detection on stored records, and JSONL/CSV export.
 
 ## Tests
+
+### Synthetic release example
+
+From a source checkout with the analysis and development dependencies installed,
+generate a two-item ground truth and artificial Chrome and Firefox stores in a new folder:
+
+```powershell
+python tools/make_demo_collection.py cases/demo
+wmforensics analyze cases/demo/R9-TEST_T0 --out cases/demo/report --ground-truth cases/demo/ground_truth.csv
+```
+
+Open `cases/demo/report/report.html`. Chrome should recover both items and
+Firefox one. The malformed synthetic Prefetch and event-log files exercise error reporting.
+The generator uses hand-built fixtures and needs no account, VM or lab collection.
 ```
 python -m pytest
 ```
@@ -76,13 +92,13 @@ src/wmforensics/
   core/          hashing, chain of custody, evidence model, case DB
   acquire/       read-only evidence intake
   discover/      browser profile discovery
-  parsers/       LevelDB/IndexedDB, Local Storage, caches, history, memory
-  apps/          WhatsApp Web / Telegram Web plugins
-  crypto/        offline-only encrypted-record handling
-  os_artifacts/  Prefetch, Jump Lists, EVTX, SRUM
+  parsers/       LevelDB/IndexedDB, Local Storage, history, memory
+  apps/          WhatsApp Web and WebView2 lifecycle reconstruction
+  crypto/        reserved for future standalone crypto analysis
+  os_artifacts/  Prefetch and EVTX
   timeline/      super-timeline and correlation
   eval/          scoring against ground truth
-  report/        HTML/PDF/CSV reporting
+  report/        HTML, CSV and JSON reporting
 tests/
 ```
 
