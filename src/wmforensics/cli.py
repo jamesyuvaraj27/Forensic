@@ -118,7 +118,8 @@ def _cmd_parse(args: argparse.Namespace) -> int:
         return 2
     ctx = ParseContext(case_id=args.case_id, run_id=args.run_id,
                        evidence_root=Path(args.evidence_root) if args.evidence_root else None,
-                       browser=args.browser, profile=args.profile)
+                       browser=args.browser, profile=args.profile,
+                       private_mode=True if args.private else None)
     hasher = SourceHasher(ctx.evidence_root)
     notes: list[str] = []
     if args.kind == "localstorage":
@@ -148,6 +149,16 @@ def _cmd_parse(args: argparse.Namespace) -> int:
         from wmforensics.os_artifacts.evtx import DEFAULT_PROCESS_PATTERN, evtx_records
         records = evtx_records(src, ctx, hasher, process_pattern=None if args.all else DEFAULT_PROCESS_PATTERN,
                                damage=notes)
+    elif args.kind == "memory":
+        from wmforensics.parsers.memory import MemoryMarker, markers_from_ground_truth, memory_records
+        markers: list[MemoryMarker] = []
+        if args.ground_truth:
+            markers.extend(markers_from_ground_truth(args.ground_truth))
+        for idx, text in enumerate(args.marker, start=1):
+            markers.append(MemoryMarker(label=f"marker:{idx}", text=text))
+        records = _memory_summary(
+            memory_records(src, ctx, hasher, markers=markers, include_defaults=not args.no_defaults)
+        )
     else:
         from wmforensics.parsers.history import history_records, scan_history
         records = history_records(scan_history(src), ctx, hasher)
@@ -357,6 +368,15 @@ def _whatsapp_summary(records):
     print("  lifecycle: " + (", ".join(f"{k}={v}" for k, v in sorted(flags.items())) or "-"))
 
 
+def _memory_summary(records):
+    """Pass memory hit records through and print per-marker hit counts."""
+    for r in records:
+        ex = r.extra
+        print(f"  {ex.get('category', 'marker'):<18} {ex.get('marker', '?'):<22} "
+              f"[{ex.get('encoding', '?'):<8}] hits={ex.get('hit_count', 0)}")
+        yield r
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wmforensics",
@@ -393,13 +413,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_ing.set_defaults(func=_cmd_ingest)
 
     p_parse = sub.add_parser("parse", help="run one parser on a WORKING COPY and export records as JSONL")
-    p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history", "whatsapp", "prefetch", "evtx"],
+    p_parse.add_argument("kind", choices=["localstorage", "indexeddb", "history", "whatsapp", "prefetch", "evtx", "memory"],
                          help="whatsapp = WhatsApp Web messages/chats from the web.whatsapp.com IndexedDB; "
-                              "prefetch/evtx = Windows run times and events (browser/WhatsApp processes)")
+                              "prefetch/evtx = Windows run times and events (browser/WhatsApp processes); "
+                              "memory = read-only marker scan of a RAM dump or Hyper-V .vmrs file")
     p_parse.add_argument("path", help="LevelDB folder (Local Storage/leveldb, *.indexeddb.leveldb), Firefox origin/idb folder, "
-                         "History/places.sqlite, a Prefetch folder/.pf file, or an evtx folder/.evtx file")
+                         "History/places.sqlite, a Prefetch folder/.pf file, an evtx folder/.evtx file, or a RAM/.vmrs file")
     p_parse.add_argument("--all", action="store_true",
                          help="prefetch/evtx: keep every process, not only browsers and WhatsApp")
+    p_parse.add_argument("--private", action="store_true", help="mark emitted records as private_mode=True")
+    p_parse.add_argument("--ground-truth", help="memory: seed CSV to extract ground-truth markers from")
+    p_parse.add_argument("--marker", action="append", default=[],
+                         help="memory: extra plaintext marker to search (repeatable)")
+    p_parse.add_argument("--no-defaults", action="store_true",
+                         help="memory: search only supplied markers (skip default WhatsApp indicators)")
     p_parse.add_argument("--run-id", required=True)
     p_parse.add_argument("--case-id", default="WMF-2026")
     p_parse.add_argument("--browser")

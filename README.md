@@ -10,9 +10,9 @@ Base paper: G. Kim, U. Hur, S. Kang, J. Kim, "Analyzing the Web and UWP versions
 Version 0.1.0 (research prototype, December 2026). Implemented and tested: integrity core (hashing, chain of custody,
 evidence model, case database); lab VM collection scripts; Chromium Local Storage / IndexedDB (incl. deleted and
 overwritten versions) and History parsers; Firefox IndexedDB reader (live records plus deleted/superseded rows carved from SQLite free space); WhatsApp Web / WhatsApp Desktop
-(WebView2) message-lifecycle plugin; Prefetch and Event Log parsers; UTC timeline with corroboration; scoring
+(WebView2) message-lifecycle plugin; Prefetch and Event Log parsers; read-only RAM / Hyper-V `.vmrs` memory marker scanner; UTC timeline with corroboration; scoring
 against ground truth; one-command analysis with an HTML report. Not yet implemented: Telegram Web, cache /
-Service Worker parsing, Jump Lists, SRUM, memory analysis, Firefox WAL-frame carving.
+Service Worker parsing, Jump Lists, SRUM, Firefox WAL-frame carving.
 
 ## Installation
 Core layer: Python 3.11+. The artifact parsers need **Python 3.13** (their compiled
@@ -46,7 +46,7 @@ material are never exported.
 Individual steps:
 ```
 wmforensics discover <collection>                               # list browser / WhatsApp Desktop profiles
-wmforensics parse whatsapp|indexeddb|localstorage|history|prefetch|evtx <path> --run-id ID -o out.jsonl
+wmforensics parse whatsapp|indexeddb|localstorage|history|prefetch|evtx|memory <path> --run-id ID -o out.jsonl
 wmforensics timeline a.jsonl b.jsonl ... -o timeline.csv --correlation-out corr.csv
 wmforensics score --ground-truth seed.csv chrome@T0=a.jsonl chrome@T1H=b.jsonl --baseline T0
 ```

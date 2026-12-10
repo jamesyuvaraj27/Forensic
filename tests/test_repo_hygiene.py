@@ -12,6 +12,8 @@ MUST_BE_IGNORED = [
     "evidence/case1/profile.zip",
     "dumps/vm1.raw",
     "memory.mem",
+    "R5-OPEN.vmrs",
+    "R5-OPEN.VMRS",
     "disk.E01",
     "paper.pdf",
     "CHROME.EXE-1234ABCD.pf",
